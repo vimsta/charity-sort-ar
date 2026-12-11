@@ -1,0 +1,806 @@
+html_content = """<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>CharitySort AR v2.1 — Live Comps + Brand OCR</title>
+  <!-- TensorFlow.js + COCO-SSD + Tesseract.js OCR -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: #000; color: #fff; overflow: hidden; height: 100vh; width: 100vw; user-select: none; }
+
+    /* Viewport Layout */
+    #viewport { display: flex; width: 100vw; height: 100vh; }
+    .eye {
+      position: relative;
+      width: 50vw;
+      height: 100vh;
+      overflow: hidden;
+      border-right: 2px solid #1e293b;
+    }
+    body.single-mode .eye { width: 100vw; border-right: none; }
+    body.single-mode #right-eye { display: none; }
+
+    canvas { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+    /* Center Precision Scan Zone (ROI) */
+    .reticle {
+      position: absolute;
+      top: 41%; left: 50%;
+      width: 220px; height: 220px;
+      transform: translate(-50%, -50%);
+      border: 2px dashed rgba(56, 189, 248, 0.75);
+      border-radius: 20px;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.32);
+      pointer-events: none;
+      transition: all 0.18s ease;
+    }
+    .reticle::after {
+      content: 'SCAN ZONE';
+      position: absolute;
+      top: -20px; left: 50%;
+      transform: translateX(-50%);
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      color: #38bdf8;
+      background: rgba(15, 23, 42, 0.85);
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+    .reticle.locking {
+      border: 3px solid #facc15;
+    }
+    .reticle.detected {
+      border: 3px solid #22c55e;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.32), 0 0 24px rgba(34, 197, 94, 0.65);
+      transform: translate(-50%, -50%) scale(1.03);
+    }
+
+    /* Floating AR HUD Badge (Interactive for 1-Tap Marketplace Comps) */
+    .hud-badge {
+      position: absolute;
+      bottom: 6%;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 90%;
+      max-width: 350px;
+      background: rgba(15, 23, 42, 0.93);
+      border-left: 6px solid #38bdf8;
+      border-radius: 14px;
+      padding: 11px 14px;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.75);
+      pointer-events: auto;
+      z-index: 30;
+    }
+    .badge-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; }
+    .badge-route {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      padding: 2px 8px;
+      border-radius: 5px;
+    }
+    .route-ready { background: #0284c7; color: #fff; }
+    .route-floor { background: #16a34a; color: #fff; }
+    .route-online { background: #d97706; color: #fff; }
+    .route-rag { background: #dc2626; color: #fff; }
+
+    .badge-source { font-size: 10px; color: #94a3b8; font-weight: 700; text-transform: uppercase; }
+    .badge-title { font-size: 15px; font-weight: 700; line-height: 1.25; margin-bottom: 5px; color: #f8fafc; }
+    .badge-meta { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #cbd5e1; }
+    .badge-price { font-size: 20px; font-weight: 800; color: #4ade80; }
+
+    /* 1-Tap Marketplace Comps Row */
+    .comp-row {
+      display: flex;
+      gap: 6px;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(148, 163, 184, 0.22);
+    }
+    .comp-btn {
+      flex: 1;
+      border: none;
+      border-radius: 9px;
+      padding: 7px 6px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #fff;
+      cursor: pointer;
+      text-align: center;
+    }
+    .comp-ebay { background: #0369a1; }
+    .comp-vinted { background: #0d9488; }
+    .comp-oxfam { background: #15803d; }
+    .comp-btn:active { transform: scale(0.97); opacity: 0.9; }
+
+    /* Top Control Bar */
+    #controls {
+      position: fixed;
+      top: 10px; left: 50%;
+      transform: translateX(-50%);
+      z-index: 50;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      justify-content: center;
+      background: rgba(15, 23, 42, 0.88);
+      padding: 7px 10px;
+      border-radius: 20px;
+      border: 1px solid #334155;
+      width: 96%;
+      max-width: 780px;
+    }
+    button {
+      background: #1e293b;
+      color: #f8fafc;
+      border: 1px solid #475569;
+      border-radius: 13px;
+      padding: 6px 10px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.active { background: #16a34a; border-color: #22c55e; }
+    button.primary { background: #2563eb; border-color: #3b82f6; }
+    button.ocr-btn { background: #7c3aed; border-color: #8b5cf6; }
+
+    /* Launch Overlay */
+    #start-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: radial-gradient(circle at center, #1e293b 0%, #090d16 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+    }
+    #start-overlay h1 { font-size: 26px; margin-bottom: 8px; color: #38bdf8; }
+    #start-overlay p { font-size: 14px; color: #cbd5e1; max-width: 440px; line-height: 1.5; margin-bottom: 20px; }
+    #start-btn {
+      background: #22c55e;
+      color: #052e16;
+      border: none;
+      font-size: 16px;
+      font-weight: 800;
+      padding: 14px 28px;
+      border-radius: 30px;
+      box-shadow: 0 8px 25px rgba(34, 197, 94, 0.4);
+    }
+    #model-status { margin-top: 14px; font-size: 12px; color: #94a3b8; }
+
+    /* Modal Drawers (Log & Brand Rules) */
+    .drawer {
+      display: none;
+      position: fixed;
+      inset: 58px 14px 14px 14px;
+      z-index: 90;
+      background: rgba(15, 23, 42, 0.97);
+      border: 1px solid #334155;
+      border-radius: 16px;
+      padding: 16px;
+      overflow-y: auto;
+    }
+    .drawer h2 { font-size: 16px; color: #38bdf8; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 10px; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid #1e293b; }
+    input, select {
+      background: #0f172a; color: #fff; border: 1px solid #475569;
+      border-radius: 8px; padding: 6px 8px; font-size: 12px;
+    }
+  </style>
+</head>
+<body class="single-mode">
+
+  <!-- Launch Overlay -->
+  <div id="start-overlay">
+    <h1>CharitySort AR v2.1</h1>
+    <p>Center-crop focus lock, 3-frame stability filter, live ISBN lookup, brand label OCR, and 1-tap eBay Sold, Vinted &amp; Oxfam price comps.</p>
+    <button id="start-btn" onclick="initApp()">Launch Precision Scanner</button>
+    <div id="model-status">Ready to initialize rear camera &amp; AI engines...</div>
+  </div>
+
+  <!-- Top Control Bar -->
+  <div id="controls">
+    <button id="btn-mode" onclick="toggleVRMode()">Mode: Single</button>
+    <button id="btn-torch" onclick="toggleTorch()">Torch: OFF</button>
+    <button class="ocr-btn" onclick="scanBrandLabel()">Read Brand Tag</button>
+    <button id="btn-ai" class="active" onclick="toggleAI()">AI: ON</button>
+    <button id="btn-audio" class="active" onclick="toggleAudio()">Voice: ON</button>
+    <button onclick="openDrawer('brand-drawer')">Brand Rules</button>
+    <button onclick="logCurrentItem()">+ Log (<span id="log-count">0</span>)</button>
+    <button onclick="openDrawer('log-drawer')">Log / CSV</button>
+  </div>
+
+  <!-- Hidden Source Video & Offscreen Center-Crop Canvas -->
+  <video id="camera" autoplay playsinline muted style="display:none;"></video>
+  <canvas id="roi-canvas" width="320" height="320" style="display:none;"></canvas>
+
+  <!-- AR Viewport -->
+  <div id="viewport">
+    <div class="eye" id="left-eye">
+      <canvas id="canvas-left"></canvas>
+      <div class="reticle" id="reticle-left"></div>
+      <div class="hud-badge">
+        <div class="badge-header">
+          <span class="badge-route route-ready" id="route-left">SCANNING</span>
+          <span class="badge-source" id="source-left">CENTER LOCK</span>
+        </div>
+        <div class="badge-title" id="title-left">Hold item or barcode inside center box</div>
+        <div class="badge-meta">
+          <span id="bin-left">Awaiting stable match...</span>
+          <span class="badge-price" id="price-left">£0.00</span>
+        </div>
+        <div class="comp-row">
+          <button class="comp-btn comp-ebay" onclick="openComp('ebay')">eBay Sold</button>
+          <button class="comp-btn comp-vinted" onclick="openComp('vinted')">Vinted</button>
+          <button class="comp-btn comp-oxfam" onclick="openComp('oxfam')">Oxfam</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="eye" id="right-eye">
+      <canvas id="canvas-right"></canvas>
+      <div class="reticle" id="reticle-right"></div>
+      <div class="hud-badge">
+        <div class="badge-header">
+          <span class="badge-route route-ready" id="route-right">SCANNING</span>
+          <span class="badge-source" id="source-right">CENTER LOCK</span>
+        </div>
+        <div class="badge-title" id="title-right">Hold item or barcode inside center box</div>
+        <div class="badge-meta">
+          <span id="bin-right">Awaiting stable match...</span>
+          <span class="badge-price" id="price-right">£0.00</span>
+        </div>
+        <div class="comp-row">
+          <button class="comp-btn comp-ebay" onclick="openComp('ebay')">eBay Sold</button>
+          <button class="comp-btn comp-vinted" onclick="openComp('vinted')">Vinted</button>
+          <button class="comp-btn comp-oxfam" onclick="openComp('oxfam')">Oxfam</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Brand Tier Rules Editor Drawer -->
+  <div class="drawer" id="brand-drawer">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <h2>Brand Label Pricing Rules (Saved on Phone)</h2>
+      <button onclick="closeDrawers()">Close</button>
+    </div>
+    <p style="font-size:12px; color:#94a3b8; margin:6px 0 10px 0;">
+      Point the center box at a neck label, shoe insole, or ceramic stamp and tap <b>Read Brand Tag</b>.
+    </p>
+    <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
+      <input id="new-brand" placeholder="Brand (e.g. Barbour)" style="flex:1; min-width:120px;" />
+      <select id="new-tier">
+        <option value="Premium">Premium / Online</option>
+        <option value="High Street">High Street</option>
+        <option value="Budget">Budget / Value</option>
+      </select>
+      <input id="new-price" placeholder="Price (e.g. £25.00)" style="width:95px;" />
+      <button class="primary" onclick="addBrandRule()">+ Add</button>
+    </div>
+    <table>
+      <thead><tr><th>Brand Keyword</th><th>Tier</th><th>Suggested Price</th><th>Action</th></tr></thead>
+      <tbody id="brand-body"></tbody>
+    </table>
+  </div>
+
+  <!-- Session Triage Log Drawer -->
+  <div class="drawer" id="log-drawer">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <h2>Session Triage Log</h2>
+      <div>
+        <button class="primary" onclick="exportCSV()">Download CSV</button>
+        <button onclick="closeDrawers()">Close</button>
+      </div>
+    </div>
+    <table>
+      <thead><tr><th>Time</th><th>Item</th><th>Route</th><th>Bin / Tag</th><th>Est. Price</th></tr></thead>
+      <tbody id="log-body"></tbody>
+    </table>
+  </div>
+
+  <script>
+    const video = document.getElementById('camera');
+    const canvasL = document.getElementById('canvas-left');
+    const canvasR = document.getElementById('canvas-right');
+    const roiCanvas = document.getElementById('roi-canvas');
+    const ctxL = canvasL.getContext('2d');
+    const ctxR = canvasR.getContext('2d');
+    const roiCtx = roiCanvas.getContext('2d');
+
+    let videoTrack = null;
+    let torchOn = false;
+    let cocoModel = null;
+    let aiEnabled = true;
+    let audioEnabled = true;
+    let isVRMode = false;
+    let ocrBusy = false;
+
+    let lastDetectionKey = '';
+    let lastDetectionTime = 0;
+    let currentItem = null;
+    let scannedLog = [];
+    let latestROIBoxes = [];
+
+    // 3-Frame Consensus Buffer to eliminate flickering false positives
+    let candidateBuffer = [];
+
+    // Default UK Charity Brand Knowledge Table (persisted in localStorage)
+    const DEFAULT_BRANDS = [
+      { keyword: 'BARBOUR', tier: 'Premium', route: 'ONLINE / EBAY TRIAGE', routeClass: 'route-online', bin: 'Online Triage Cage', price: '£40.00+' },
+      { keyword: 'BURBERRY', tier: 'Premium', route: 'ONLINE / EBAY TRIAGE', routeClass: 'route-online', bin: 'Manager / Luxury Lockup', price: '£85.00+' },
+      { keyword: 'DR MARTENS', tier: 'Premium', route: 'ONLINE / EBAY TRIAGE', routeClass: 'route-online', bin: 'Online Footwear Cage', price: '£35.00+' },
+      { keyword: 'NORTH FACE', tier: 'Premium', route: 'ONLINE / EBAY TRIAGE', routeClass: 'route-online', bin: 'Online Triage Cage', price: '£30.00+' },
+      { keyword: 'LE CREUSET', tier: 'Premium', route: 'ONLINE / EBAY TRIAGE', routeClass: 'route-online', bin: 'Online Homeware Cage', price: '£28.00+' },
+      { keyword: 'DENBY', tier: 'Premium', route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Display Cabinet • Gold Tag', price: '£6.50' },
+      { keyword: 'JOULES', tier: 'High Street', route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Featured Rail • Blue Tag', price: '£8.50' },
+      { keyword: 'FATFACE', tier: 'High Street', route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Featured Rail • Blue Tag', price: '£7.50' },
+      { keyword: 'NEXT', tier: 'High Street', route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Main Rail • Green Tag', price: '£4.50' },
+      { keyword: 'MARKS', tier: 'High Street', route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Main Rail • Green Tag', price: '£5.00' },
+      { keyword: 'ZARA', tier: 'High Street', route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Main Rail • Green Tag', price: '£5.50' },
+      { keyword: 'PRIMARK', tier: 'Budget', route: 'SHOP FLOOR / VALUE', routeClass: 'route-floor', bin: '£2 Value Rail • Yellow Tag', price: '£2.00' },
+      { keyword: 'SHEIN', tier: 'Budget', route: 'CHECK CONDITION', routeClass: 'route-rag', bin: '£1 Rail or Textile Rag', price: '£1.00' }
+    ];
+
+    let brandRules = JSON.parse(localStorage.getItem('charity_brand_rules') || 'null') || DEFAULT_BRANDS;
+
+    const CHARITY_MATRIX = {
+      'book': { route: 'SHOP FLOOR', routeClass: 'route-floor', title: 'Book (Tilt to Show ISBN)', searchTerm: 'hardback book', bin: 'Bookcase • Yellow Tag', price: '£2.00', speech: 'Book detected. Two pounds, or show barcode for exact title.' },
+      'handbag': { route: 'CHECK BRAND TAG', routeClass: 'route-online', title: 'Handbag / Purse', searchTerm: 'ladies handbag', bin: 'Tap "Read Brand Tag" on label', price: '£6.50', speech: 'Handbag. Tap read brand tag to check designer value.' },
+      'backpack': { route: 'SHOP FLOOR', routeClass: 'route-floor', title: 'Rucksack / Backpack', searchTerm: 'rucksack backpack', bin: 'Bags Rack • Blue Tag', price: '£5.00', speech: 'Backpack. Five pounds.' },
+      'cup': { route: 'SHOP FLOOR', routeClass: 'route-floor', title: 'Mug / Ceramic Cup', searchTerm: 'ceramic mug', bin: 'Bric-a-Brac • Check Base', price: '£1.50', speech: 'Mug or cup. One pound fifty.' },
+      'bowl': { route: 'SHOP FLOOR', routeClass: 'route-floor', title: 'Ceramic / Glass Bowl', searchTerm: 'ceramic bowl', bin: 'Homeware • Green Tag', price: '£2.50', speech: 'Bowl. Two pounds fifty.' },
+      'vase': { route: 'CHECK BASE STAMP', routeClass: 'route-online', title: 'Decorative Vase', searchTerm: 'vintage ceramic vase', bin: 'Check Maker Mark on Base', price: '£4.00', speech: 'Vase. Check maker stamp on base.' },
+      'teddy bear': { route: 'CHECK CE LABEL', routeClass: 'route-floor', title: 'Soft Toy', searchTerm: 'plush soft toy', bin: 'Verify CE / UKCA Fire Label', price: '£2.00', speech: 'Soft toy. Check C E label. Two pounds.' },
+      'clock': { route: 'BATTERY / PAT CHECK', routeClass: 'route-online', title: 'Clock / Timepiece', searchTerm: 'vintage mantel clock', bin: 'Electrical / Battery Bench', price: '£5.00', speech: 'Clock. Check battery compartment.' },
+      'keyboard': { route: 'PAT TEST REQUIRED', routeClass: 'route-online', title: 'PC Peripheral / Tech', searchTerm: 'computer keyboard', bin: 'Electricals Cage', price: '£6.00', speech: 'Tech item. Route to P A T testing.' },
+      'laptop': { route: 'ONLINE / DATA WIPE', routeClass: 'route-online', title: 'Laptop / Computer', searchTerm: 'laptop computer', bin: 'Manager / Online Triage', price: '£35.00+', speech: 'Laptop detected. Route to manager for data wipe.' },
+      'cell phone': { route: 'ONLINE / DATA WIPE', routeClass: 'route-online', title: 'Mobile Device', searchTerm: 'smartphone', bin: 'Manager / Online Triage', price: '£25.00+', speech: 'Mobile phone. Route to manager triage.' },
+      'tie': { route: 'SHOP FLOOR', routeClass: 'route-floor', title: 'Woven / Silk Tie', searchTerm: 'mens silk tie', bin: 'Menswear Rack • Red Tag', price: '£2.50', speech: 'Tie. Two pounds fifty.' },
+      'umbrella': { route: 'SHOP FLOOR', routeClass: 'route-floor', title: 'Umbrella', searchTerm: 'umbrella', bin: 'Stand by Till • Green Tag', price: '£3.00', speech: 'Umbrella. Three pounds.' }
+    };
+
+    async function initApp() {
+      renderBrandTable();
+      const statusEl = document.getElementById('model-status');
+      try {
+        statusEl.textContent = 'Locking rear camera & continuous macro autofocus...';
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+            focusMode: { ideal: 'continuous' }
+          },
+          audio: false
+        });
+        video.srcObject = stream;
+        videoTrack = stream.getVideoTracks()[0];
+        await video.play();
+
+        try {
+          const caps = videoTrack.getCapabilities ? videoTrack.getCapabilities() : {};
+          const advanced = [];
+          if (caps.focusMode && caps.focusMode.includes('continuous')) advanced.push({ focusMode: 'continuous' });
+          if (caps.exposureMode && caps.exposureMode.includes('continuous')) advanced.push({ exposureMode: 'continuous' });
+          if (advanced.length) await videoTrack.applyConstraints({ advanced });
+        } catch (e) {}
+
+        canvasL.width = canvasR.width = video.videoWidth || 1280;
+        canvasL.height = canvasR.height = video.videoHeight || 720;
+
+        if ('wakeLock' in navigator) {
+          navigator.wakeLock.request('screen').catch(() => {});
+        }
+
+        document.getElementById('start-overlay').style.display = 'none';
+        renderLoop();
+        startBarcodeLoop();
+
+        if (typeof cocoSsd !== 'undefined') {
+          updateHUD({
+            route: 'LOADING AI', routeClass: 'route-ready', source: 'TENSORFLOW.JS',
+            title: 'Barcode & OCR active. Loading center-focus AI...', bin: 'Please wait ~4s', price: '£0.00'
+          });
+          cocoModel = await cocoSsd.load({ base: 'lite_mobilenet_v2' });
+          updateHUD({
+            route: 'READY', routeClass: 'route-floor', source: 'PRECISION MODE',
+            title: 'Place item or barcode inside center box', bin: '3-frame lock active', price: '£0.00'
+          });
+          speak('Precision scanner ready.');
+          startCenterObjectLoop();
+        }
+      } catch (err) {
+        statusEl.textContent = 'Camera error: ' + err.message + '. Ensure HTTPS and camera permissions are enabled.';
+      }
+    }
+
+    function captureCenterROI() {
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      if (!vw || !vh) return null;
+      const cropSize = Math.round(Math.min(vw, vh) * 0.52);
+      const sx = Math.round((vw - cropSize) / 2);
+      const sy = Math.round((vh - cropSize) / 2);
+      roiCtx.drawImage(video, sx, sy, cropSize, cropSize, 0, 0, 320, 320);
+      return { sx, sy, cropSize };
+    }
+
+    function renderLoop() {
+      if (video.readyState === video.HAVE_ENOUGH_DATA) {
+        [ctxL, ctxR].forEach((ctx, idx) => {
+          if (idx === 1 && !isVRMode) return;
+          ctx.drawImage(video, 0, 0, canvasL.width, canvasL.height);
+
+          latestROIBoxes.forEach(box => {
+            ctx.strokeStyle = '#22c55e';
+            ctx.lineWidth = 4;
+            ctx.strokeRect(box.x, box.y, box.w, box.h);
+            ctx.fillStyle = 'rgba(22, 163, 74, 0.92)';
+            ctx.fillRect(box.x, Math.max(0, box.y - 26), Math.max(140, box.label.length * 10), 26);
+            ctx.fillStyle = '#fff';
+            ctx.font = 'bold 15px system-ui';
+            ctx.fillText(box.label, box.x + 6, Math.max(18, box.y - 7));
+          });
+        });
+      }
+      requestAnimationFrame(renderLoop);
+    }
+
+    // 1. Hardware-Accelerated Barcode & ISBN Lookup
+    function startBarcodeLoop() {
+      if (!('BarcodeDetector' in window)) return;
+      const detector = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'qr_code'] });
+
+      setInterval(async () => {
+        if (video.readyState !== video.HAVE_ENOUGH_DATA || ocrBusy) return;
+        try {
+          captureCenterROI();
+          let barcodes = await detector.detect(roiCanvas);
+          if (barcodes.length === 0) {
+            barcodes = await detector.detect(video);
+          }
+          if (barcodes.length > 0) {
+            const code = barcodes[0].rawValue;
+            const now = Date.now();
+            if (code !== lastDetectionKey || now - lastDetectionTime > 5000) {
+              lastDetectionKey = code;
+              lastDetectionTime = now;
+              latestROIBoxes = [];
+              candidateBuffer = [];
+              await handleBarcode(code);
+            }
+          }
+        } catch (e) {}
+      }, 250);
+    }
+
+    async function handleBarcode(code) {
+      if (code.startsWith('978') || code.startsWith('979')) {
+        updateHUD({
+          route: 'ISBN LOOKUP', routeClass: 'route-ready', source: 'OPEN LIBRARY',
+          title: `Checking ISBN ${code}...`, searchTerm: code, bin: 'Fetching title & edition', price: '...'
+        });
+        try {
+          const res = await fetch(`https://openlibrary.org/isbn/${code}.json`);
+          if (res.ok) {
+            const data = await res.json();
+            const title = data.title || `Book (${code})`;
+            const pubDate = data.publish_date || '';
+            const isVintage = /19[0-7]\d/.test(pubDate);
+            const item = isVintage
+              ? { route: 'ONLINE TRIAGE', routeClass: 'route-online', source: 'ISBN MATCH', title: `${title} (${pubDate})`, searchTerm: `${title} ${code}`, bin: 'Vintage Book Cage', price: '£12.00+', speech: `Vintage edition. ${title}. Route to online triage.` }
+              : { route: 'SHOP FLOOR', routeClass: 'route-floor', source: 'ISBN MATCH', title: title, searchTerm: `${title} ${code}`, bin: 'Fiction / General Shelf', price: '£2.00', speech: `${title}. Two pounds, shop floor.` };
+            updateHUD(item);
+            return;
+          }
+        } catch (e) {}
+        updateHUD({
+          route: 'SHOP FLOOR', routeClass: 'route-floor', source: 'ISBN BARCODE',
+          title: `Book ISBN: ${code}`, searchTerm: code, bin: 'Standard Bookcase', price: '£2.00',
+          speech: 'Book scanned. Two pounds.'
+        });
+      } else {
+        updateHUD({
+          route: 'SHOP FLOOR', routeClass: 'route-floor', source: 'EAN / UPC SCAN',
+          title: `Media / Packaged Item (${code})`, searchTerm: code, bin: 'Media / Bric-a-Brac Rack', price: '£1.50',
+          speech: 'Media item scanned. One pound fifty.'
+        });
+      }
+    }
+
+    // 2. Center-Cropped Object Recognition with 3-Frame Consensus Lock
+    function startCenterObjectLoop() {
+      setInterval(async () => {
+        if (!aiEnabled || !cocoModel || ocrBusy || video.readyState !== video.HAVE_ENOUGH_DATA) return;
+        if (Date.now() - lastDetectionTime < 3500 && lastDetectionKey.length >= 8) return;
+
+        try {
+          const roiInfo = captureCenterROI();
+          if (!roiInfo) return;
+
+          const predictions = await cocoModel.detect(roiCanvas, 2, 0.55);
+          const match = predictions.find(p => CHARITY_MATRIX[p.class]);
+
+          if (match) {
+            const scale = roiInfo.cropSize / 320;
+            const [rx, ry, rw, rh] = match.bbox;
+            latestROIBoxes = [{
+              x: roiInfo.sx + rx * scale,
+              y: roiInfo.sy + ry * scale,
+              w: rw * scale,
+              h: rh * scale,
+              label: `${match.class.toUpperCase()} ${Math.round(match.score * 100)}%`
+            }];
+
+            candidateBuffer.push(match.class);
+            if (candidateBuffer.length > 3) candidateBuffer.shift();
+
+            const count = candidateBuffer.filter(c => c === match.class).length;
+            setReticleState(count >= 2 ? 'detected' : 'locking');
+
+            if (count >= 2) {
+              const now = Date.now();
+              if (match.class !== lastDetectionKey || now - lastDetectionTime > 4500) {
+                lastDetectionKey = match.class;
+                lastDetectionTime = now;
+                const rule = CHARITY_MATRIX[match.class];
+                updateHUD({ ...rule, source: `LOCKED (${Math.round(match.score * 100)}%)` });
+              }
+            }
+          } else {
+            candidateBuffer.push(null);
+            if (candidateBuffer.length > 3) candidateBuffer.shift();
+            if (candidateBuffer.every(c => c === null)) {
+              latestROIBoxes = [];
+              setReticleState('');
+            }
+          }
+        } catch (e) {}
+      }, 380);
+    }
+
+    // 3. On-Demand Brand Tag & Ceramic Stamp OCR (Tesseract.js)
+    async function scanBrandLabel() {
+      if (ocrBusy || typeof Tesseract === 'undefined') return;
+      ocrBusy = true;
+      setReticleState('locking');
+      updateHUD({
+        route: 'READING LABEL', routeClass: 'route-ready', source: 'BRAND OCR',
+        title: 'Hold neck tag or base stamp steady...', bin: 'Reading text in center box', price: '...'
+      });
+      speak('Reading label.');
+
+      try {
+        captureCenterROI();
+        const imgData = roiCtx.getImageData(0, 0, 320, 320);
+        const d = imgData.data;
+        for (let i = 0; i < d.length; i += 4) {
+          const avg = (d[i] + d[i+1] + d[i+2]) / 3;
+          const v = avg > 128 ? Math.min(255, avg * 1.25) : Math.max(0, avg * 0.75);
+          d[i] = d[i+1] = d[i+2] = v;
+        }
+        roiCtx.putImageData(imgData, 0, 0);
+
+        const result = await Tesseract.recognize(roiCanvas, 'eng');
+        const rawText = (result.data.text || '').toUpperCase().replace(/[^A-Z0-9\s]/g, ' ');
+        const matchedBrand = brandRules.find(b => rawText.includes(b.keyword.toUpperCase()));
+
+        if (matchedBrand) {
+          lastDetectionKey = 'BRAND_' + matchedBrand.keyword;
+          lastDetectionTime = Date.now();
+          updateHUD({
+            route: matchedBrand.route,
+            routeClass: matchedBrand.routeClass,
+            source: `BRAND MATCH (${matchedBrand.tier})`,
+            title: `Brand: ${matchedBrand.keyword}`,
+            searchTerm: matchedBrand.keyword,
+            bin: matchedBrand.bin,
+            price: matchedBrand.price,
+            speech: `${matchedBrand.keyword} detected. ${matchedBrand.tier} tier. ${matchedBrand.price}.`
+          });
+        } else {
+          const cleanSnippet = rawText.trim().split(/\s+/).slice(0, 4).join(' ') || 'No clear text';
+          updateHUD({
+            route: 'UNLISTED BRAND', routeClass: 'route-floor', source: 'OCR RESULT',
+            title: `Read: "${cleanSnippet}"`,
+            searchTerm: cleanSnippet === 'No clear text' ? '' : cleanSnippet,
+            bin: 'Tap eBay Sold or Vinted to check',
+            price: '£4.00',
+            speech: `Label read: ${cleanSnippet}.`
+          });
+        }
+      } catch (err) {
+        updateHUD({
+          route: 'OCR RETRY', routeClass: 'route-rag', source: 'ERROR',
+          title: 'Could not read label clearly', bin: 'Turn on Torch & hold closer', price: '£0.00'
+        });
+      } finally {
+        ocrBusy = false;
+      }
+    }
+
+    // 4. 1-Tap Marketplace Comps Lookup (eBay UK Sold, Vinted UK, Oxfam Online Shop)
+    function openComp(site) {
+      let query = '';
+      if (currentItem) {
+        query = currentItem.searchTerm || currentItem.title || '';
+        query = query
+          .replace(/^(Brand:|Read:|Book ISBN:)\s*/i, '')
+          .replace(/["']/g, '')
+          .replace(/\(.*?\)/g, '')
+          .trim();
+      }
+      // Fallback if user taps a button before scanning an item
+      if (!query || query.toLowerCase().includes('place item') || query.toLowerCase().includes('hold item')) {
+        query = prompt('Enter item, brand, or ISBN to search on ' + site.toUpperCase() + ':') || '';
+      }
+      if (!query.trim()) return;
+
+      const q = encodeURIComponent(query.trim());
+      const urls = {
+        ebay: `https://www.ebay.co.uk/sch/i.html?_nkw=${q}&LH_Complete=1&LH_Sold=1`,
+        vinted: `https://www.vinted.co.uk/catalog?search_text=${q}`,
+        oxfam: `https://onlineshop.oxfam.org.uk/shop?Ntt=${q}`
+      };
+      window.open(urls[site], '_blank', 'noopener');
+    }
+
+    // Torch / Flashlight Control
+    async function toggleTorch() {
+      if (!videoTrack) return;
+      try {
+        torchOn = !torchOn;
+        await videoTrack.applyConstraints({ advanced: [{ torch: torchOn }] });
+        const btn = document.getElementById('btn-torch');
+        btn.textContent = torchOn ? 'Torch: ON' : 'Torch: OFF';
+        btn.classList.toggle('active', torchOn);
+      } catch (e) {
+        alert('Torch/flashlight is not supported by this browser or camera lens.');
+      }
+    }
+
+    function setReticleState(state) {
+      ['left', 'right'].forEach(side => {
+        const el = document.getElementById(`reticle-${side}`);
+        el.className = 'reticle' + (state ? ' ' + state : '');
+      });
+    }
+
+    function updateHUD(item) {
+      currentItem = item;
+      ['left', 'right'].forEach(side => {
+        const routeEl = document.getElementById(`route-${side}`);
+        routeEl.textContent = item.route;
+        routeEl.className = `badge-route ${item.routeClass}`;
+        document.getElementById(`source-${side}`).textContent = item.source || 'SCANNER';
+        document.getElementById(`title-${side}`).textContent = item.title;
+        document.getElementById(`bin-${side}`).textContent = item.bin;
+        document.getElementById(`price-${side}`).textContent = item.price;
+      });
+      if (item.speech) speak(item.speech);
+    }
+
+    function speak(text) {
+      if (!audioEnabled || !('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.rate = 1.12;
+      window.speechSynthesis.speak(u);
+    }
+
+    function toggleVRMode() {
+      isVRMode = !isVRMode;
+      document.body.classList.toggle('single-mode', !isVRMode);
+      document.getElementById('btn-mode').textContent = isVRMode ? 'Mode: VR' : 'Mode: Single';
+    }
+
+    function toggleAI() {
+      aiEnabled = !aiEnabled;
+      latestROIBoxes = [];
+      candidateBuffer = [];
+      const btn = document.getElementById('btn-ai');
+      btn.textContent = aiEnabled ? 'AI: ON' : 'AI: OFF';
+      btn.classList.toggle('active', aiEnabled);
+    }
+
+    function toggleAudio() {
+      audioEnabled = !audioEnabled;
+      const btn = document.getElementById('btn-audio');
+      btn.textContent = audioEnabled ? 'Voice: ON' : 'Voice: OFF';
+      btn.classList.toggle('active', audioEnabled);
+    }
+
+    // Brand Rules Management
+    function renderBrandTable() {
+      const tbody = document.getElementById('brand-body');
+      tbody.innerHTML = brandRules.map((b, idx) =>
+        `<tr><td><b>${b.keyword}</b></td><td>${b.tier}</td><td>${b.price}</td><td><button onclick="removeBrandRule(${idx})">X</button></td></tr>`
+      ).join('');
+    }
+
+    function addBrandRule() {
+      const kw = document.getElementById('new-brand').value.trim().toUpperCase();
+      const tier = document.getElementById('new-tier').value;
+      const price = document.getElementById('new-price').value.trim() || '£5.00';
+      if (!kw) return;
+      const isPrem = tier === 'Premium';
+      brandRules.unshift({
+        keyword: kw,
+        tier: tier,
+        route: isPrem ? 'ONLINE / EBAY TRIAGE' : 'SHOP FLOOR',
+        routeClass: isPrem ? 'route-online' : 'route-floor',
+        bin: isPrem ? 'Online Triage Cage' : 'Main Rail • Green Tag',
+        price: price.startsWith('£') ? price : '£' + price
+      });
+      localStorage.setItem('charity_brand_rules', JSON.stringify(brandRules));
+      document.getElementById('new-brand').value = '';
+      document.getElementById('new-price').value = '';
+      renderBrandTable();
+    }
+
+    function removeBrandRule(idx) {
+      brandRules.splice(idx, 1);
+      localStorage.setItem('charity_brand_rules', JSON.stringify(brandRules));
+      renderBrandTable();
+    }
+
+    // Session Log & CSV Export
+    function logCurrentItem() {
+      if (!currentItem) return;
+      scannedLog.unshift({
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+        title: currentItem.title,
+        route: currentItem.route,
+        bin: currentItem.bin,
+        price: currentItem.price
+      });
+      document.getElementById('log-count').textContent = scannedLog.length;
+      document.getElementById('log-body').innerHTML = scannedLog.map(r =>
+        `<tr><td>${r.time}</td><td>${r.title}</td><td>${r.route}</td><td>${r.bin}</td><td>${r.price}</td></tr>`
+      ).join('');
+      speak('Logged.');
+    }
+
+    function openDrawer(id) {
+      closeDrawers();
+      document.getElementById(id).style.display = 'block';
+    }
+
+    function closeDrawers() {
+      document.querySelectorAll('.drawer').forEach(d => d.style.display = 'none');
+    }
+
+    function exportCSV() {
+      const rows = [['Time', 'Item', 'Route', 'Bin/Tag', 'Estimated Price'], ...scannedLog.map(r => [r.time, `"${r.title}"`, r.route, `"${r.bin}"`, r.price])];
+      const csv = rows.map(e => e.join(',')).join('\\n');
+      const blob = new Blob([csv], { type: 'text/csv' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `charity-triage-log-${new Date().toISOString().slice(0,10)}.csv`;
+      a.click();
+    }
+  </script>
+</body>
+</html>
+"""
+
+with open("index.html", "w", encoding="utf-8") as f:
+    f.write(html_content)
+
+print("Generated CharitySort AR v2.1 index.html successfully.")
