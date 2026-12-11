@@ -1,4 +1,4 @@
-html_content = """<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -7,11 +7,9 @@ html_content = """<!DOCTYPE html>
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#0f172a" />
-  <title>CharitySort AR v3 — Instant Teach + Custom Vision</title>
-  <!-- TensorFlow.js + MobileNet Feature Extractor + KNN Classifier + Tesseract OCR -->
-  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/knn-classifier@1.2.4/dist/knn-classifier.min.js"></script>
+  <title>CharitySort AR v4 — Roboflow YOLOv8/v11 + Dataset Capture</title>
+  <!-- Roboflow InferenceJS (runs custom YOLOv8/YOLOv11 models on-device in browser WebWorker) + Tesseract OCR -->
+  <script src="https://cdn.jsdelivr.net/npm/inferencejs@1.3.0/dist/inference.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
@@ -35,31 +33,32 @@ html_content = """<!DOCTYPE html>
     .reticle {
       position: absolute;
       top: 39%; left: 50%;
-      width: 220px; height: 220px;
+      width: 230px; height: 230px;
       transform: translate(-50%, -50%);
       border: 2px dashed rgba(56, 189, 248, 0.8);
       border-radius: 20px;
-      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.32);
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.3);
       pointer-events: none;
       transition: all 0.16s ease;
     }
     .reticle::after {
-      content: 'SCAN ZONE';
+      content: 'ROBOFLOW SCAN ZONE';
       position: absolute;
       top: -20px; left: 50%;
       transform: translateX(-50%);
       font-size: 10px;
       font-weight: 800;
-      letter-spacing: 0.1em;
+      letter-spacing: 0.08em;
       color: #38bdf8;
-      background: rgba(15, 23, 42, 0.88);
+      background: rgba(15, 23, 42, 0.9);
       padding: 2px 8px;
       border-radius: 6px;
+      white-space: nowrap;
     }
     .reticle.locking { border: 3px solid #facc15; }
     .reticle.detected {
       border: 3px solid #22c55e;
-      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.32), 0 0 24px rgba(34, 197, 94, 0.65);
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.3), 0 0 24px rgba(34, 197, 94, 0.65);
       transform: translate(-50%, -50%) scale(1.03);
     }
 
@@ -70,9 +69,9 @@ html_content = """<!DOCTYPE html>
       left: 50%;
       transform: translateX(-50%);
       width: 92%;
-      max-width: 370px;
+      max-width: 380px;
       background: rgba(15, 23, 42, 0.94);
-      border-left: 6px solid #38bdf8;
+      border-left: 6px solid #8b5cf6;
       border-radius: 14px;
       padding: 11px 13px;
       backdrop-filter: blur(8px);
@@ -89,7 +88,7 @@ html_content = """<!DOCTYPE html>
       padding: 2px 8px;
       border-radius: 5px;
     }
-    .route-ready { background: #0284c7; color: #fff; }
+    .route-ready { background: #7c3aed; color: #fff; }
     .route-floor { background: #16a34a; color: #fff; }
     .route-online { background: #d97706; color: #fff; }
     .route-rag { background: #dc2626; color: #fff; }
@@ -118,7 +117,7 @@ html_content = """<!DOCTYPE html>
       cursor: pointer;
       text-align: center;
     }
-    .btn-teach { background: #9333ea; }
+    .btn-snap { background: #9333ea; }
     .btn-ebay { background: #0369a1; }
     .btn-vinted { background: #0d9488; }
     .btn-oxfam { background: #15803d; }
@@ -138,7 +137,7 @@ html_content = """<!DOCTYPE html>
       border-radius: 20px;
       border: 1px solid #334155;
       width: 96%;
-      max-width: 800px;
+      max-width: 820px;
     }
     button {
       background: #1e293b;
@@ -152,14 +151,14 @@ html_content = """<!DOCTYPE html>
     }
     button.active { background: #16a34a; border-color: #22c55e; }
     button.primary { background: #2563eb; border-color: #3b82f6; }
-    button.ocr-btn { background: #7c3aed; border-color: #8b5cf6; }
+    button.rf-btn { background: #7c3aed; border-color: #a855f7; }
 
     /* Launch Overlay */
     #start-overlay {
       position: fixed;
       inset: 0;
       z-index: 100;
-      background: radial-gradient(circle at center, #1e293b 0%, #090d16 100%);
+      background: radial-gradient(circle at center, #1e1b4b 0%, #090d16 100%);
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -167,17 +166,17 @@ html_content = """<!DOCTYPE html>
       text-align: center;
       padding: 24px;
     }
-    #start-overlay h1 { font-size: 26px; margin-bottom: 8px; color: #38bdf8; }
-    #start-overlay p { font-size: 14px; color: #cbd5e1; max-width: 440px; line-height: 1.5; margin-bottom: 20px; }
+    #start-overlay h1 { font-size: 26px; margin-bottom: 8px; color: #a855f7; }
+    #start-overlay p { font-size: 14px; color: #cbd5e1; max-width: 450px; line-height: 1.5; margin-bottom: 20px; }
     #start-btn {
-      background: #22c55e;
-      color: #052e16;
+      background: #8b5cf6;
+      color: #fff;
       border: none;
       font-size: 16px;
       font-weight: 800;
       padding: 14px 28px;
       border-radius: 30px;
-      box-shadow: 0 8px 25px rgba(34, 197, 94, 0.4);
+      box-shadow: 0 8px 25px rgba(139, 92, 246, 0.45);
     }
     #model-status { margin-top: 14px; font-size: 12px; color: #94a3b8; }
 
@@ -193,57 +192,60 @@ html_content = """<!DOCTYPE html>
       padding: 16px;
       overflow-y: auto;
     }
-    .drawer h2 { font-size: 16px; color: #38bdf8; }
-    .cat-grid {
+    .drawer h2 { font-size: 16px; color: #a855f7; margin-bottom: 6px; }
+    .field-group { margin-bottom: 12px; }
+    .field-group label { display: block; font-size: 11px; font-weight: 700; color: #94a3b8; margin-bottom: 4px; text-transform: uppercase; }
+    input, select {
+      width: 100%;
+      background: #0f172a; color: #fff; border: 1px solid #475569;
+      border-radius: 8px; padding: 8px 10px; font-size: 13px;
+    }
+    .snap-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
       gap: 8px;
-      margin: 12px 0;
+      margin: 10px 0;
     }
-    .cat-card {
+    .snap-btn {
       background: #1e293b;
-      border: 1px solid #475569;
-      border-radius: 12px;
-      padding: 10px 8px;
+      border: 1px solid #6366f1;
+      border-radius: 10px;
+      padding: 10px 6px;
       text-align: center;
-      cursor: pointer;
+      font-size: 12px;
+      font-weight: 700;
+      color: #f8fafc;
     }
-    .cat-card:active { background: #7c3aed; border-color: #a855f7; }
-    .cat-name { font-size: 13px; font-weight: 700; color: #f8fafc; }
-    .cat-count { font-size: 11px; color: #4ade80; margin-top: 3px; }
+    .snap-btn:active { background: #7c3aed; }
     table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 10px; }
     th, td { text-align: left; padding: 8px; border-bottom: 1px solid #1e293b; }
-    input, select {
-      background: #0f172a; color: #fff; border: 1px solid #475569;
-      border-radius: 8px; padding: 6px 8px; font-size: 12px;
-    }
   </style>
 </head>
 <body class="single-mode">
 
   <!-- Launch Overlay -->
   <div id="start-overlay">
-    <h1>CharitySort AR v3</h1>
-    <p>On-phone custom vision training (KNN + MobileNet) so you can teach the scanner real charity items in seconds, plus barcode lookup &amp; brand OCR.</p>
-    <button id="start-btn" onclick="initApp()">Launch Custom Vision Scanner</button>
-    <div id="model-status">Ready to initialize rear camera &amp; neural feature extractor...</div>
+    <h1>CharitySort AR v4 (Roboflow)</h1>
+    <p>Run custom-trained Roboflow YOLOv8/YOLOv11 models directly on your phone GPU via <b>inferencejs</b>, capture labeled dataset photos while sorting, and scan barcodes &amp; brand tags.</p>
+    <button id="start-btn" onclick="initApp()">Launch Roboflow Scanner</button>
+    <div id="model-status">Ready to initialize rear camera &amp; Roboflow InferenceEngine...</div>
   </div>
 
   <!-- Top Control Bar -->
   <div id="controls">
     <button id="btn-mode" onclick="toggleVRMode()">Mode: Single</button>
     <button id="btn-torch" onclick="toggleTorch()">Torch: OFF</button>
-    <button class="ocr-btn" onclick="scanBrandLabel()">Read Tag</button>
-    <button id="btn-ai" class="active" onclick="toggleAI()">Vision: ON</button>
+    <button class="rf-btn" onclick="openDrawer('rf-drawer')">Roboflow Setup</button>
+    <button onclick="scanBrandLabel()">Read Tag</button>
+    <button id="btn-ai" class="active" onclick="toggleAI()">Model: ON</button>
     <button id="btn-audio" class="active" onclick="toggleAudio()">Voice: ON</button>
-    <button onclick="openDrawer('teach-drawer')">Memory (<span id="mem-count">0</span>)</button>
     <button onclick="logCurrentItem()">+ Log (<span id="log-count">0</span>)</button>
     <button onclick="openDrawer('log-drawer')">Log / CSV</button>
   </div>
 
-  <!-- Hidden Source Video & Offscreen Center-Crop Canvas -->
+  <!-- Hidden Video & Offscreen Scan Zone Canvas -->
   <video id="camera" autoplay playsinline muted style="display:none;"></video>
-  <canvas id="roi-canvas" width="224" height="224" style="display:none;"></canvas>
+  <canvas id="roi-canvas" width="416" height="416" style="display:none;"></canvas>
 
   <!-- AR Viewport -->
   <div id="viewport">
@@ -253,15 +255,15 @@ html_content = """<!DOCTYPE html>
       <div class="hud-badge">
         <div class="badge-header">
           <span class="badge-route route-ready" id="route-left">READY</span>
-          <span class="badge-source" id="source-left">CUSTOM VISION</span>
+          <span class="badge-source" id="source-left">ROBOFLOW YOLOv8/v11</span>
         </div>
-        <div class="badge-title" id="title-left">Aim at item &amp; tap "Teach This Item" to train</div>
+        <div class="badge-title" id="title-left">Tap "Roboflow Setup" to connect your Model ID</div>
         <div class="badge-meta">
-          <span id="bin-left">0 trained examples stored</span>
+          <span id="bin-left">Or tap "Snap Dataset" to capture training photos</span>
           <span class="badge-price" id="price-left">£0.00</span>
         </div>
         <div class="hud-actions">
-          <button class="hud-btn btn-teach" onclick="openDrawer('teach-drawer')">Teach This Item</button>
+          <button class="hud-btn btn-snap" onclick="openDrawer('snap-drawer')">Snap Dataset (<span id="snap-count">0</span>)</button>
           <button class="hud-btn btn-ebay" onclick="openComp('ebay')">eBay Sold</button>
           <button class="hud-btn btn-vinted" onclick="openComp('vinted')">Vinted</button>
           <button class="hud-btn btn-oxfam" onclick="openComp('oxfam')">Oxfam</button>
@@ -275,15 +277,15 @@ html_content = """<!DOCTYPE html>
       <div class="hud-badge">
         <div class="badge-header">
           <span class="badge-route route-ready" id="route-right">READY</span>
-          <span class="badge-source" id="source-right">CUSTOM VISION</span>
+          <span class="badge-source" id="source-right">ROBOFLOW YOLOv8/v11</span>
         </div>
-        <div class="badge-title" id="title-right">Aim at item &amp; tap "Teach This Item" to train</div>
+        <div class="badge-title" id="title-right">Tap "Roboflow Setup" to connect your Model ID</div>
         <div class="badge-meta">
-          <span id="bin-right">0 trained examples stored</span>
+          <span id="bin-right">Or tap "Snap Dataset" to capture training photos</span>
           <span class="badge-price" id="price-right">£0.00</span>
         </div>
         <div class="hud-actions">
-          <button class="hud-btn btn-teach" onclick="openDrawer('teach-drawer')">Teach This Item</button>
+          <button class="hud-btn btn-snap" onclick="openDrawer('snap-drawer')">Snap Dataset</button>
           <button class="hud-btn btn-ebay" onclick="openComp('ebay')">eBay Sold</button>
           <button class="hud-btn btn-vinted" onclick="openComp('vinted')">Vinted</button>
           <button class="hud-btn btn-oxfam" onclick="openComp('oxfam')">Oxfam</button>
@@ -292,27 +294,45 @@ html_content = """<!DOCTYPE html>
     </div>
   </div>
 
-  <!-- Instant Teach / Custom Category Memory Drawer -->
-  <div class="drawer" id="teach-drawer">
-    <div style="display:flex; justify-content:space-between; align-items:center;">
-      <h2>Teach Scanner What Is In The Center Box</h2>
+  <!-- Roboflow Model Configuration Drawer -->
+  <div class="drawer" id="rf-drawer">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+      <h2>Connect Roboflow Model (Saved on Phone)</h2>
       <button onclick="closeDrawers()">Close</button>
     </div>
-    <p style="font-size:12px; color:#94a3b8; margin:6px 0 8px 0;">
-      Hold an item inside the blue scan box and tap its category below (capture 2–3 angles per item for best accuracy). Saved permanently on your phone.
+    <p style="font-size:12px; color:#cbd5e1; line-height:1.45; margin-bottom:12px;">
+      1. Clone a clothing/thrift model on <b>universe.roboflow.com</b> or train your own project.<br/>
+      2. Copy your <b>Model ID</b> (e.g. <code>workspace/clothing-detection-yolov8</code>) and your <b>Publishable Key</b> (from Workspace Settings → API Keys).
     </p>
-    <div class="cat-grid" id="teach-grid"></div>
 
-    <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; padding-top:10px; border-top:1px solid #334155;">
-      <input id="custom-cat-name" placeholder="New category (e.g. Board Game)" style="flex:1; min-width:140px;" />
-      <input id="custom-cat-price" placeholder="Price (e.g. £3.50)" style="width:95px;" />
-      <button class="primary" onclick="addCustomCategory()">+ Add &amp; Train</button>
+    <div class="field-group">
+      <label>Roboflow Model ID (workspace/model-slug)</label>
+      <input id="rf-model-id" placeholder="e.g. charity-sort/uk-donations-yolov8" />
     </div>
+    <div class="field-group">
+      <label>Roboflow Publishable Key (rf_...)</label>
+      <input id="rf-pub-key" placeholder="rf_xxxxxxxxxxxxxxxxxxxx" />
+    </div>
+    <div class="field-group">
+      <label>Minimum Confidence Threshold (%)</label>
+      <input id="rf-conf" type="number" value="45" min="15" max="95" />
+    </div>
+    <div style="display:flex; gap:8px;">
+      <button class="primary" style="flex:1; padding:10px;" onclick="saveAndLoadRoboflow()">Save &amp; Start Roboflow Worker</button>
+    </div>
+    <div id="rf-worker-status" style="margin-top:10px; font-size:12px; color:#4ade80;"></div>
+  </div>
 
-    <div style="display:flex; gap:8px; margin-top:14px;">
-      <button onclick="exportBrainJSON()" style="background:#0369a1;">Backup Trained Brain (.json)</button>
-      <button onclick="clearBrainMemory()" style="background:#991b1b;">Reset Memory</button>
+  <!-- Dataset Photo Capture Drawer (Collect Training Images While Sorting) -->
+  <div class="drawer" id="snap-drawer">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+      <h2>Snap &amp; Label Training Photo for Roboflow</h2>
+      <button onclick="closeDrawers()">Close</button>
     </div>
+    <p style="font-size:12px; color:#cbd5e1; margin-bottom:10px;">
+      Hold an item inside the blue scan box and tap its true category below. It immediately downloads a clean <b>416×416 JPEG</b> named with the label so you can drag-and-drop the batch straight into Roboflow to train!
+    </p>
+    <div class="snap-grid" id="snap-grid"></div>
   </div>
 
   <!-- Session Triage Log Drawer -->
@@ -341,39 +361,48 @@ html_content = """<!DOCTYPE html>
 
     let videoTrack = null;
     let torchOn = false;
-    let mobilenetModel = null;
-    let knnClassifier = null;
     let aiEnabled = true;
     let audioEnabled = true;
     let isVRMode = false;
     let ocrBusy = false;
 
+    // Roboflow InferenceJS Engine State
+    let inferEngine = null;
+    let rfWorkerId = null;
+    let rfBusy = false;
+    let latestDetections = [];
+    let candidateBuffer = [];
+
     let lastDetectionKey = '';
     let lastDetectionTime = 0;
     let currentItem = null;
     let scannedLog = [];
-    let candidateBuffer = [];
+    let capturedPhotosCount = 0;
 
-    // Charity Retail Categories available for Instant Teaching
-    const DEFAULT_CATEGORIES = [
-      { id: 'coat_jacket', name: 'Coat / Jacket', route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Outerwear Rail • Blue Tag', price: '£8.50', searchTerm: 'ladies mens coat jacket' },
-      { id: 'knitwear_top', name: 'Jumper / Top', route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Main Rail • Green Tag', price: '£4.00', searchTerm: 'knitwear jumper' },
-      { id: 'dress_skirt', name: 'Dress / Skirt', route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Ladies Rail • Green Tag', price: '£5.50', searchTerm: 'ladies dress' },
-      { id: 'denim_trousers', name: 'Jeans / Trousers', route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Denim Rack • Green Tag', price: '£5.00', searchTerm: 'denim jeans' },
-      { id: 'footwear', name: 'Shoes / Boots', route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Footwear Rack • Check Soles', price: '£6.50', searchTerm: 'leather boots shoes' },
-      { id: 'handbag', name: 'Handbag / Purse', route: 'CHECK BRAND TAG', routeClass: 'route-online', bin: 'Accessories • Tap Read Tag', price: '£6.50', searchTerm: 'leather handbag' },
-      { id: 'hardback_book', name: 'Hardback Book', route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Bookcase • Yellow Tag', price: '£2.50', searchTerm: 'hardback book' },
-      { id: 'paperback_book', name: 'Paperback Book', route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Fiction Shelf • Yellow Tag', price: '£1.50', searchTerm: 'paperback novel' },
-      { id: 'ceramic_mug', name: 'Mug / Cup', route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Bric-a-Brac • Green Tag', price: '£1.50', searchTerm: 'ceramic mug' },
-      { id: 'glass_ornament', name: 'Vase / Ornament', route: 'CHECK BASE STAMP', routeClass: 'route-online', bin: 'Display Shelf • Check Base', price: '£4.50', searchTerm: 'vintage ceramic ornament' },
-      { id: 'board_game', name: 'Board Game / Jigsaw', route: 'CHECK PIECES', routeClass: 'route-floor', bin: 'Games Shelf • Tape Box', price: '£3.50', searchTerm: 'board game complete' },
-      { id: 'vinyl_cd', name: 'Vinyl / CD / DVD', route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Media Rack • Red Tag', price: '£2.00', searchTerm: 'vinyl lp record' },
-      { id: 'soft_toy', name: 'Soft Toy (CE Check)', route: 'CHECK CE LABEL', routeClass: 'route-floor', bin: 'Kids Toys • Verify CE Mark', price: '£2.00', searchTerm: 'plush soft toy' },
-      { id: 'small_electrical', name: 'Electrical / Tech', route: 'PAT TEST REQUIRED', routeClass: 'route-online', bin: 'Electricals Testing Cage', price: '£7.00', searchTerm: 'small appliance' },
-      { id: 'rag_worn', name: 'Worn / Stained (Rag)', route: 'RAG / RECYCLING', routeClass: 'route-rag', bin: 'Textile Recycling Sack', price: '£0.40/kg', searchTerm: '' }
+    // Flexible Charity Pricing & Routing Matrix (matches common Roboflow Universe clothing/retail class labels)
+    const CHARITY_CLASS_RULES = [
+      { match: ['coat', 'jacket', 'outerwear', 'blazer', 'parka', 'trench'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Outerwear Rail • Blue Tag', price: '£8.50' },
+      { match: ['sweater', 'jumper', 'hoodie', 'cardigan', 'knitwear', 'sweatshirt'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Knitwear Rail • Green Tag', price: '£4.50' },
+      { match: ['shirt', 't-shirt', 'tshirt', 'top', 'blouse', 'polo'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Tops Rail • Green Tag', price: '£3.50' },
+      { match: ['dress', 'gown', 'jumpsuit', 'skirt'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Ladies Rail • Green Tag', price: '£5.50' },
+      { match: ['jeans', 'trousers', 'pants', 'shorts', 'denim'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Trousers Rack • Green Tag', price: '£5.00' },
+      { match: ['shoe', 'boot', 'sneaker', 'trainer', 'sandal', 'footwear', 'heel'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Footwear Rack • Check Soles', price: '£6.50' },
+      { match: ['bag', 'handbag', 'purse', 'backpack', 'rucksack', 'wallet'], route: 'CHECK BRAND TAG', routeClass: 'route-online', bin: 'Accessories • Tap Read Tag', price: '£6.50' },
+      { match: ['hat', 'cap', 'beanie', 'scarf', 'tie', 'belt', 'glasses', 'sunglasses'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Accessories Stand • Red Tag', price: '£2.50' },
+      { match: ['book', 'hardback', 'paperback', 'novel'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Bookcase • Scan ISBN if visible', price: '£2.00' },
+      { match: ['mug', 'cup', 'plate', 'bowl', 'vase', 'ceramic', 'glass', 'teapot'], route: 'CHECK BASE STAMP', routeClass: 'route-floor', bin: 'Bric-a-Brac • Green Tag', price: '£2.50' },
+      { match: ['toy', 'plush', 'teddy', 'doll', 'lego', 'game', 'puzzle'], route: 'CHECK CE LABEL', routeClass: 'route-floor', bin: 'Toys & Games • Check Parts', price: '£3.00' },
+      { match: ['vinyl', 'record', 'cd', 'dvd', 'blu-ray'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Media Rack • Red Tag', price: '£2.00' },
+      { match: ['laptop', 'phone', 'tablet', 'camera', 'console', 'speaker', 'electronic'], route: 'PAT / ONLINE TRIAGE', routeClass: 'route-online', bin: 'Electrical / Manager Cage', price: '£25.00+' },
+      { match: ['rag', 'damaged', 'stained', 'torn'], route: 'RAG / RECYCLING', routeClass: 'route-rag', bin: 'Textile Recycling Sack', price: '£0.40/kg' }
     ];
 
-    let categories = JSON.parse(localStorage.getItem('charity_custom_categories') || 'null') || DEFAULT_CATEGORIES;
+    const DATASET_LABELS = [
+      'coat_jacket', 'jumper_hoodie', 'shirt_top', 'dress_skirt',
+      'jeans_trousers', 'shoes_boots', 'handbag_bag', 'hardback_book',
+      'paperback_book', 'ceramic_mug', 'vase_ornament', 'board_game',
+      'vinyl_cd', 'soft_toy', 'small_electrical', 'rag_worn'
+    ];
 
     const BRAND_RULES = [
       { keyword: 'BARBOUR', tier: 'Premium', route: 'ONLINE / EBAY TRIAGE', routeClass: 'route-online', bin: 'Online Triage Cage', price: '£40.00+' },
@@ -383,14 +412,42 @@ html_content = """<!DOCTYPE html>
       { keyword: 'LE CREUSET', tier: 'Premium', route: 'ONLINE / EBAY TRIAGE', routeClass: 'route-online', bin: 'Online Homeware Cage', price: '£28.00+' },
       { keyword: 'DENBY', tier: 'Premium', route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Display Cabinet • Gold Tag', price: '£6.50' },
       { keyword: 'JOULES', tier: 'High Street', route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Featured Rail • Blue Tag', price: '£8.50' },
-      { keyword: 'FATFACE', tier: 'High Street', route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Featured Rail • Blue Tag', price: '£7.50' },
       { keyword: 'NEXT', tier: 'High Street', route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Main Rail • Green Tag', price: '£4.50' },
       { keyword: 'MARKS', tier: 'High Street', route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Main Rail • Green Tag', price: '£5.00' },
       { keyword: 'ZARA', tier: 'High Street', route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Main Rail • Green Tag', price: '£5.50' },
       { keyword: 'PRIMARK', tier: 'Budget', route: 'VALUE RAIL', routeClass: 'route-floor', bin: '£2 Value Rail • Yellow Tag', price: '£2.00' }
     ];
 
+    function mapDetectedClassToCharityRule(rawClass) {
+      const clean = rawClass.toLowerCase().replace(/[_-]/g, ' ').trim();
+      const found = CHARITY_CLASS_RULES.find(r => r.match.some(kw => clean.includes(kw)));
+      if (found) {
+        return {
+          route: found.route,
+          routeClass: found.routeClass,
+          title: clean.replace(/\w/g, c => c.toUpperCase()),
+          searchTerm: clean,
+          bin: found.bin,
+          price: found.price
+        };
+      }
+      return {
+        route: 'SHOP FLOOR',
+        routeClass: 'route-floor',
+        title: clean.replace(/\w/g, c => c.toUpperCase()),
+        searchTerm: clean,
+        bin: 'General Triage • Check Condition',
+        price: '£3.50'
+      };
+    }
+
     async function initApp() {
+      renderSnapGrid();
+      // Pre-fill saved Roboflow credentials if previously entered
+      document.getElementById('rf-model-id').value = localStorage.getItem('rf_model_id') || '';
+      document.getElementById('rf-pub-key').value = localStorage.getItem('rf_pub_key') || '';
+      document.getElementById('rf-conf').value = localStorage.getItem('rf_conf') || '45';
+
       const statusEl = document.getElementById('model-status');
       try {
         statusEl.textContent = 'Starting rear camera & continuous autofocus...';
@@ -424,28 +481,17 @@ html_content = """<!DOCTYPE html>
         renderLoop();
         startBarcodeLoop();
 
-        statusEl.textContent = 'Loading MobileNet vision engine...';
-        updateHUD({
-          route: 'LOADING AI', routeClass: 'route-ready', source: 'MOBILENET + KNN',
-          title: 'Loading custom visual memory engine...', bin: 'Please wait ~4 seconds', price: '£0.00'
-        });
-
-        mobilenetModel = await mobilenet.load({ version: 2, alpha: 1.0 });
-        knnClassifier = knnClassifier.create();
-        await loadSavedBrain();
-        renderTeachGrid();
-
-        const totalExamples = getTotalExamples();
-        updateHUD({
-          route: totalExamples > 0 ? 'SCANNING' : 'TEACH MODE',
-          routeClass: totalExamples > 0 ? 'route-floor' : 'route-ready',
-          source: `${totalExamples} EXAMPLES LOADED`,
-          title: totalExamples > 0 ? 'Hold donation inside center box' : 'Hold an item & tap "Teach This Item"',
-          bin: totalExamples > 0 ? 'Custom KNN vision active' : '2-3 angles per item trains the AI',
-          price: '£0.00'
-        });
-        speak(totalExamples > 0 ? 'Custom vision ready.' : 'Scanner ready. Tap teach this item to train categories.');
-        startCustomVisionLoop();
+        // Auto-start Roboflow InferenceJS worker if credentials were already saved
+        if (localStorage.getItem('rf_model_id') && localStorage.getItem('rf_pub_key')) {
+          await startRoboflowWorker();
+        } else {
+          updateHUD({
+            route: 'SETUP REQUIRED', routeClass: 'route-ready', source: 'ROBOFLOW',
+            title: 'Tap "Roboflow Setup" to enter Model ID & Key',
+            bin: 'Or use "Snap Dataset" to capture training images', price: '£0.00'
+          });
+          speak('Camera ready. Open Roboflow setup to connect your model.');
+        }
       } catch (err) {
         statusEl.textContent = 'Camera error: ' + err.message + '. Check HTTPS & camera permissions.';
       }
@@ -454,96 +500,185 @@ html_content = """<!DOCTYPE html>
     function captureCenterROI() {
       const vw = video.videoWidth;
       const vh = video.videoHeight;
-      if (!vw || !vh) return false;
-      const cropSize = Math.round(Math.min(vw, vh) * 0.52);
+      if (!vw || !vh) return null;
+      const cropSize = Math.round(Math.min(vw, vh) * 0.54);
       const sx = Math.round((vw - cropSize) / 2);
       const sy = Math.round((vh - cropSize) / 2);
-      roiCtx.drawImage(video, sx, sy, cropSize, cropSize, 0, 0, 224, 224);
-      return true;
+      roiCtx.drawImage(video, sx, sy, cropSize, cropSize, 0, 0, 416, 416);
+      return { sx, sy, cropSize };
     }
 
     function renderLoop() {
       if (video.readyState === video.HAVE_ENOUGH_DATA) {
-        ctxL.drawImage(video, 0, 0, canvasL.width, canvasL.height);
-        if (isVRMode) ctxR.drawImage(video, 0, 0, canvasR.width, canvasR.height);
+        [ctxL, ctxR].forEach((ctx, idx) => {
+          if (idx === 1 && !isVRMode) return;
+          ctx.drawImage(video, 0, 0, canvasL.width, canvasL.height);
+
+          // Draw live Roboflow bounding boxes mapped from center scan zone
+          latestDetections.forEach(det => {
+            ctx.strokeStyle = '#a855f7';
+            ctx.lineWidth = 4;
+            ctx.strokeRect(det.x, det.y, det.w, det.h);
+
+            ctx.fillStyle = 'rgba(124, 58, 237, 0.92)';
+            ctx.fillRect(det.x, Math.max(0, det.y - 26), Math.max(150, det.label.length * 10), 26);
+            ctx.fillStyle = '#fff';
+            ctx.font = 'bold 15px system-ui';
+            ctx.fillText(det.label, det.x + 6, Math.max(18, det.y - 7));
+          });
+        });
       }
       requestAnimationFrame(renderLoop);
     }
 
-    // 1. Instant On-Phone Teaching (MobileNet Embedding -> KNN Classifier)
-    async function teachCategory(catId) {
-      if (!mobilenetModel || !knnClassifier || video.readyState !== video.HAVE_ENOUGH_DATA) return;
-      captureCenterROI();
-      const activation = mobilenetModel.infer(roiCanvas, true);
-      knnClassifier.addExample(activation, catId);
-      activation.dispose();
-
-      await saveBrainToStorage();
-      renderTeachGrid();
-
-      const cat = categories.find(c => c.id === catId);
-      const count = knnClassifier.getClassExampleCount()[catId] || 1;
-      setReticleState('detected');
-      updateHUD({
-        route: 'LEARNED', routeClass: 'route-floor', source: `SAVED (${count} SAMPLES)`,
-        title: `Taught: ${cat.name}`, searchTerm: cat.searchTerm, bin: cat.bin, price: cat.price,
-        speech: `Learned ${cat.name}.`
-      });
+    // 1. Initialize & Run Roboflow InferenceJS WebWorker
+    async function saveAndLoadRoboflow() {
+      const modelId = document.getElementById('rf-model-id').value.trim();
+      const pubKey = document.getElementById('rf-pub-key').value.trim();
+      const conf = document.getElementById('rf-conf').value.trim() || '45';
+      if (!modelId || !pubKey) {
+        alert('Please enter both your Roboflow Model ID and Publishable Key.');
+        return;
+      }
+      localStorage.setItem('rf_model_id', modelId);
+      localStorage.setItem('rf_pub_key', pubKey);
+      localStorage.setItem('rf_conf', conf);
+      closeDrawers();
+      await startRoboflowWorker();
     }
 
-    // 2. Real-Time Custom Vision Loop (KNN Similarity + 3-Frame Stability)
-    function startCustomVisionLoop() {
+    async function startRoboflowWorker() {
+      const modelId = localStorage.getItem('rf_model_id');
+      const pubKey = localStorage.getItem('rf_pub_key');
+      const confThreshold = (parseInt(localStorage.getItem('rf_conf') || '45', 10)) / 100;
+
+      if (typeof inferencejs === 'undefined') {
+        alert('Roboflow inferencejs failed to load from CDN. Check internet connection.');
+        return;
+      }
+
+      updateHUD({
+        route: 'LOADING MODEL', routeClass: 'route-ready', source: 'ROBOFLOW WORKER',
+        title: `Downloading ${modelId}...`, bin: 'Compiling WebGL/WASM model on phone', price: '...'
+      });
+
+      try {
+        if (!inferEngine) inferEngine = new inferencejs.InferenceEngine();
+        if (rfWorkerId !== null) {
+          await inferEngine.stopWorker(rfWorkerId).catch(() => {});
+          rfWorkerId = null;
+        }
+
+        rfWorkerId = await inferEngine.startWorkerByModelId(modelId, pubKey, [
+          { scoreThreshold: confThreshold, iouThreshold: 0.5, maxNumBoxes: 5 }
+        ]);
+
+        document.getElementById('rf-worker-status').textContent = `Active worker ID: ${rfWorkerId}`;
+        updateHUD({
+          route: 'SCANNING', routeClass: 'route-floor', source: 'ROBOFLOW LIVE',
+          title: 'Hold item inside center scan zone', bin: `Model: ${modelId}`, price: '£0.00'
+        });
+        speak('Roboflow model active.');
+        startRoboflowLoop();
+      } catch (err) {
+        updateHUD({
+          route: 'MODEL ERROR', routeClass: 'route-rag', source: 'ROBOFLOW',
+          title: 'Could not start Roboflow model', bin: err.message || 'Verify Model ID & Publishable Key', price: '£0.00'
+        });
+      }
+    }
+
+    function startRoboflowLoop() {
       setInterval(async () => {
-        if (!aiEnabled || !mobilenetModel || !knnClassifier || ocrBusy) return;
-        if (video.readyState !== video.HAVE_ENOUGH_DATA) return;
-        if (knnClassifier.getNumClasses() === 0) return;
+        if (!aiEnabled || rfWorkerId === null || rfBusy || ocrBusy || video.readyState !== video.HAVE_ENOUGH_DATA) return;
         if (Date.now() - lastDetectionTime < 3500 && lastDetectionKey.startsWith('ISBN_')) return;
 
+        rfBusy = true;
         try {
-          if (!captureCenterROI()) return;
-          const activation = mobilenetModel.infer(roiCanvas, true);
-          const result = await knnClassifier.predictClass(activation, 5);
-          activation.dispose();
+          const roiInfo = captureCenterROI();
+          if (!roiInfo) return;
 
-          const topClass = result.label;
-          const confidence = result.confidences[topClass] || 0;
+          const bitmap = await createImageBitmap(roiCanvas);
+          const predictions = await inferEngine.infer(rfWorkerId, bitmap);
+          if (bitmap.close) bitmap.close();
 
-          if (confidence >= 0.65) {
-            candidateBuffer.push(topClass);
+          if (predictions && predictions.length > 0) {
+            // Sort highest confidence first
+            predictions.sort((a, b) => (b.confidence || 0) - (a.confidence || 0));
+            const top = predictions[0];
+            const scale = roiInfo.cropSize / 416;
+
+            // Map Roboflow center-origin bounding boxes back to full screen video coordinates
+            latestDetections = predictions.map(p => {
+              const bx = p.bbox.x - p.bbox.width / 2;
+              const by = p.bbox.y - p.bbox.height / 2;
+              return {
+                x: roiInfo.sx + bx * scale,
+                y: roiInfo.sy + by * scale,
+                w: p.bbox.width * scale,
+                h: p.bbox.height * scale,
+                label: `${p.class.toUpperCase()} ${Math.round(p.confidence * 100)}%`
+              };
+            });
+
+            // 3-frame stability check
+            candidateBuffer.push(top.class);
             if (candidateBuffer.length > 3) candidateBuffer.shift();
-            const hits = candidateBuffer.filter(c => c === topClass).length;
+            const hits = candidateBuffer.filter(c => c === top.class).length;
             setReticleState(hits >= 2 ? 'detected' : 'locking');
 
             if (hits >= 2) {
               const now = Date.now();
-              if (topClass !== lastDetectionKey || now - lastDetectionTime > 4500) {
-                lastDetectionKey = topClass;
+              if (top.class !== lastDetectionKey || now - lastDetectionTime > 4500) {
+                lastDetectionKey = top.class;
                 lastDetectionTime = now;
-                const cat = categories.find(c => c.id === topClass);
-                if (cat) {
-                  updateHUD({
-                    route: cat.route,
-                    routeClass: cat.routeClass,
-                    source: `CUSTOM AI (${Math.round(confidence * 100)}%)`,
-                    title: cat.name,
-                    searchTerm: cat.searchTerm,
-                    bin: cat.bin,
-                    price: cat.price,
-                    speech: `${cat.name}. ${cat.price}.`
-                  });
-                }
+                const mapped = mapDetectedClassToCharityRule(top.class);
+                updateHUD({
+                  ...mapped,
+                  source: `ROBOFLOW (${Math.round(top.confidence * 100)}%)`,
+                  speech: `${mapped.title}. ${mapped.price}.`
+                });
               }
             }
           } else {
             candidateBuffer.push(null);
             if (candidateBuffer.length > 3) candidateBuffer.shift();
-            if (candidateBuffer.every(c => c === null)) setReticleState('');
+            if (candidateBuffer.every(c => c === null)) {
+              latestDetections = [];
+              setReticleState('');
+            }
           }
-        } catch (e) {}
-      }, 320);
+        } catch (e) {
+        } finally {
+          rfBusy = false;
+        }
+      }, 260);
     }
 
-    // 3. Hardware Barcode & Open Library ISBN Scanner
+    // 2. Capture Labeled 416x416 Training Images for Roboflow Upload
+    function renderSnapGrid() {
+      document.getElementById('snap-grid').innerHTML = DATASET_LABELS.map(lbl => `
+        <button class="snap-btn" onclick="captureLabeledSample('${lbl}')">${lbl.replace('_', ' ').toUpperCase()}</button>
+      `).join('');
+    }
+
+    function captureLabeledSample(label) {
+      if (video.readyState !== video.HAVE_ENOUGH_DATA) return;
+      captureCenterROI();
+      roiCanvas.toBlob(blob => {
+        if (!blob) return;
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `${label}_${Date.now()}.jpg`;
+        a.click();
+        capturedPhotosCount++;
+        document.getElementById('snap-count').textContent = capturedPhotosCount;
+        setReticleState('detected');
+        speak(`Saved ${label.replace('_', ' ')} sample.`);
+      }, 'image/jpeg', 0.92);
+    }
+
+    // 3. Hardware Barcode & Open Library ISBN Lookup
     function startBarcodeLoop() {
       if (!('BarcodeDetector' in window)) return;
       const detector = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'qr_code'] });
@@ -561,6 +696,7 @@ html_content = """<!DOCTYPE html>
             if (key !== lastDetectionKey || now - lastDetectionTime > 5000) {
               lastDetectionKey = key;
               lastDetectionTime = now;
+              latestDetections = [];
               candidateBuffer = [];
               await handleBarcode(code);
             }
@@ -614,7 +750,7 @@ html_content = """<!DOCTYPE html>
 
       try {
         captureCenterROI();
-        const imgData = roiCtx.getImageData(0, 0, 224, 224);
+        const imgData = roiCtx.getImageData(0, 0, 416, 416);
         const d = imgData.data;
         for (let i = 0; i < d.length; i += 4) {
           const avg = (d[i] + d[i+1] + d[i+2]) / 3;
@@ -649,86 +785,10 @@ html_content = """<!DOCTYPE html>
       }
     }
 
-    // 5. Persist & Restore Trained KNN Brain in LocalStorage
-    async function saveBrainToStorage() {
-      const dataset = knnClassifier.getClassifierDataset();
-      const serialized = {};
-      Object.keys(dataset).forEach(key => {
-        const data = dataset[key].dataSync();
-        serialized[key] = { data: Array.from(data), shape: dataset[key].shape };
-      });
-      localStorage.setItem('charity_knn_brain_v1', JSON.stringify(serialized));
-      document.getElementById('mem-count').textContent = getTotalExamples();
-    }
-
-    async function loadSavedBrain() {
-      const raw = localStorage.getItem('charity_knn_brain_v1');
-      if (!raw) return;
-      try {
-        const parsed = JSON.parse(raw);
-        const tensors = {};
-        Object.keys(parsed).forEach(key => {
-          tensors[key] = tf.tensor(parsed[key].data, parsed[key].shape);
-        });
-        knnClassifier.setClassifierDataset(tensors);
-        document.getElementById('mem-count').textContent = getTotalExamples();
-      } catch (e) {}
-    }
-
-    function getTotalExamples() {
-      if (!knnClassifier) return 0;
-      const counts = knnClassifier.getClassExampleCount();
-      return Object.values(counts).reduce((a, b) => a + b, 0);
-    }
-
-    function renderTeachGrid() {
-      const counts = knnClassifier ? knnClassifier.getClassExampleCount() : {};
-      document.getElementById('teach-grid').innerHTML = categories.map(c => `
-        <div class="cat-card" onclick="teachCategory('${c.id}')">
-          <div class="cat-name">${c.name}</div>
-          <div class="cat-count">${counts[c.id] || 0} samples • ${c.price}</div>
-        </div>
-      `).join('');
-    }
-
-    async function addCustomCategory() {
-      const name = document.getElementById('custom-cat-name').value.trim();
-      const priceInput = document.getElementById('custom-cat-price').value.trim() || '£3.50';
-      if (!name) return;
-      const id = 'custom_' + Date.now();
-      const price = priceInput.startsWith('£') ? priceInput : '£' + priceInput;
-      categories.unshift({
-        id, name, route: 'SHOP FLOOR', routeClass: 'route-floor',
-        bin: 'Shop Floor • Custom Category', price, searchTerm: name
-      });
-      localStorage.setItem('charity_custom_categories', JSON.stringify(categories));
-      document.getElementById('custom-cat-name').value = '';
-      document.getElementById('custom-cat-price').value = '';
-      await teachCategory(id);
-    }
-
-    function exportBrainJSON() {
-      const raw = localStorage.getItem('charity_knn_brain_v1') || '{}';
-      const blob = new Blob([raw], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `charity-vision-brain-${new Date().toISOString().slice(0,10)}.json`;
-      a.click();
-    }
-
-    function clearBrainMemory() {
-      if (!confirm('Clear all trained visual examples on this phone?')) return;
-      knnClassifier.clearAllClasses();
-      localStorage.removeItem('charity_knn_brain_v1');
-      document.getElementById('mem-count').textContent = '0';
-      renderTeachGrid();
-    }
-
-    // 1-Tap Comps
     function openComp(site) {
       let query = currentItem ? (currentItem.searchTerm || currentItem.title || '') : '';
-      query = query.replace(/^(Brand:|Read:|Book ISBN:|Taught:)\s*/i, '').replace(/["']/g, '').replace(/\(.*?\)/g, '').trim();
-      if (!query || query.toLowerCase().includes('aim at')) {
+      query = query.replace(/^(Brand:|Read:|Book ISBN:)\s*/i, '').replace(/["']/g, '').replace(/\(.*?\)/g, '').trim();
+      if (!query || query.toLowerCase().includes('tap ')) {
         query = prompt('Search ' + site.toUpperCase() + ' for:') || '';
       }
       if (!query.trim()) return;
@@ -788,9 +848,10 @@ html_content = """<!DOCTYPE html>
 
     function toggleAI() {
       aiEnabled = !aiEnabled;
+      latestDetections = [];
       candidateBuffer = [];
       const btn = document.getElementById('btn-ai');
-      btn.textContent = aiEnabled ? 'Vision: ON' : 'Vision: OFF';
+      btn.textContent = aiEnabled ? 'Model: ON' : 'Model: OFF';
       btn.classList.toggle('active', aiEnabled);
     }
 
@@ -819,7 +880,6 @@ html_content = """<!DOCTYPE html>
 
     function openDrawer(id) {
       closeDrawers();
-      if (id === 'teach-drawer') renderTeachGrid();
       document.getElementById(id).style.display = 'block';
     }
 
@@ -829,7 +889,7 @@ html_content = """<!DOCTYPE html>
 
     function exportCSV() {
       const rows = [['Time', 'Item', 'Route', 'Bin/Tag', 'Estimated Price'], ...scannedLog.map(r => [r.time, `"${r.title}"`, r.route, `"${r.bin}"`, r.price])];
-      const csv = rows.map(e => e.join(',')).join('\\n');
+      const csv = rows.map(e => e.join(',')).join('\n');
       const blob = new Blob([csv], { type: 'text/csv' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
@@ -839,9 +899,3 @@ html_content = """<!DOCTYPE html>
   </script>
 </body>
 </html>
-"""
-
-with open("index.html", "w", encoding="utf-8") as f:
-    f.write(html_content)
-
-print("Generated CharitySort AR v3 index.html successfully.")
