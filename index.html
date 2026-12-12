@@ -1,4 +1,4 @@
-html_content = """<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -8,7 +8,7 @@ html_content = """<!DOCTYPE html>
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#0f172a" />
   <title>CharitySort AR v6 — Roboflow + Live eBay Visual Search</title>
-  <!-- Roboflow InferenceJS (runs custom YOLOv8/YOLOv11 models on-device in browser WebWorker) + Tesseract OCR -->
+  <!-- Roboflow InferenceJS (runs custom YOLOv8/YOLOv11/RF-DETR models on-device in browser WebWorker) + Tesseract OCR -->
   <script src="https://cdn.jsdelivr.net/npm/inferencejs@1.3.0/dist/inference.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <style>
@@ -314,10 +314,10 @@ html_content = """<!DOCTYPE html>
 
   <script>
     // =========================================================================
-    // 1. PRE-CONFIGURED ROBOFLOW BACKEND SETTINGS
+    // 1. PRE-CONFIGURED ROBOFLOW BACKEND SETTINGS (Roboflow 3.0 Browser-Ready)
     // =========================================================================
     const ROBOFLOW_CONFIG = {
-      modelId: "object-detection-bounding-box-fg9op/clothing-detection-scn9m/1",
+      modelId: "people-pukez/clothing-detection-s4ioc-jtiwt/1",
       publishableKey: "rf_EjWwHtbu9BQaXkIpj3WGUOWn4l32",
       confidenceThreshold: 0.42
     };
@@ -325,8 +325,7 @@ html_content = """<!DOCTYPE html>
     // =========================================================================
     // 2. PRE-CONFIGURED EBAY PROXY WORKER URL (Keeps your eBay Cert ID secret!)
     // =========================================================================
-    // Paste your deployed Cloudflare Worker URL below once created:
-    const EBAY_WORKER_URL = "https://ebay-visual-proxy.<your-subdomain>.workers.dev";
+    const EBAY_WORKER_URL = "https://ebay-visual-proxy.vimsta1.workers.dev";
 
     const video = document.getElementById('camera');
     const canvasL = document.getElementById('canvas-left');
@@ -403,7 +402,7 @@ html_content = """<!DOCTYPE html>
         return {
           route: found.route,
           routeClass: found.routeClass,
-          title: clean.replace(/\\b\\w/g, c => c.toUpperCase()),
+          title: clean.replace(/\w/g, c => c.toUpperCase()),
           searchTerm: clean,
           bin: found.bin,
           price: found.price
@@ -412,7 +411,7 @@ html_content = """<!DOCTYPE html>
       return {
         route: 'SHOP FLOOR',
         routeClass: 'route-floor',
-        title: clean.replace(/\\b\\w/g, c => c.toUpperCase()),
+        title: clean.replace(/\w/g, c => c.toUpperCase()),
         searchTerm: clean,
         bin: 'General Triage • Check Condition',
         price: '£3.50'
@@ -535,7 +534,9 @@ html_content = """<!DOCTYPE html>
       } catch (err) {
         updateHUD({
           route: 'MODEL ERROR', routeClass: 'route-rag', source: 'ROBOFLOW',
-          title: 'Could not load Roboflow model', bin: 'Check publishableKey in index.html', price: '£0.00'
+          title: 'Could not load Roboflow model',
+          bin: (err && err.message) ? err.message : 'Check modelId & publishableKey',
+          price: '£0.00'
         });
       }
     }
@@ -607,7 +608,7 @@ html_content = """<!DOCTYPE html>
     // 2. Live eBay UK Visual Search via Cloudflare Worker Proxy (Keeps Cert ID Secret)
     async function visualSearchEbay() {
       if (ebayBusy) return;
-      if (!EBAY_WORKER_URL || EBAY_WORKER_URL === "YOUR_CLOUDFLARE_WORKER_URL") {
+      if (!EBAY_WORKER_URL || EBAY_WORKER_URL === "YOUR_CLOUDFLARE_WORKER_URL" || EBAY_WORKER_URL.includes("<your-subdomain>")) {
         updateHUD({
           route: 'EBAY WORKER NEEDED', routeClass: 'route-online', source: 'CONFIG',
           title: 'Set EBAY_WORKER_URL in index.html',
@@ -742,7 +743,7 @@ html_content = """<!DOCTYPE html>
             const data = await res.json();
             const title = data.title || `Book (${code})`;
             const pubDate = data.publish_date || '';
-            const isVintage = /19[0-7]\\d/.test(pubDate);
+            const isVintage = /19[0-7]\d/.test(pubDate);
             updateHUD(isVintage
               ? { route: 'ONLINE TRIAGE', routeClass: 'route-online', source: 'ISBN MATCH', title: `${title} (${pubDate})`, searchTerm: `${title} ${code}`, bin: 'Vintage Book Cage', price: '£12.00+', speech: `Vintage edition. ${title}. Route to online triage.` }
               : { route: 'SHOP FLOOR', routeClass: 'route-floor', source: 'ISBN MATCH', title: title, searchTerm: `${title} ${code}`, bin: 'Fiction / General Shelf', price: '£2.00', speech: `${title}. Two pounds.` }
@@ -785,7 +786,7 @@ html_content = """<!DOCTYPE html>
         roiCtx.putImageData(imgData, 0, 0);
 
         const result = await Tesseract.recognize(roiCanvas, 'eng');
-        const rawText = (result.data.text || '').toUpperCase().replace(/[^A-Z0-9\\s]/g, ' ');
+        const rawText = (result.data.text || '').toUpperCase().replace(/[^A-Z0-9\s]/g, ' ');
         const matchedBrand = BRAND_RULES.find(b => rawText.includes(b.keyword));
 
         if (matchedBrand) {
@@ -796,7 +797,7 @@ html_content = """<!DOCTYPE html>
             speech: `${matchedBrand.keyword}. ${matchedBrand.price}.`
           });
         } else {
-          const clean = rawText.trim().split(/\\s+/).slice(0, 4).join(' ') || 'No clear text';
+          const clean = rawText.trim().split(/\s+/).slice(0, 4).join(' ') || 'No clear text';
           updateHUD({
             route: 'UNLISTED BRAND', routeClass: 'route-floor', source: 'OCR RESULT',
             title: `Read: "${clean}"`, searchTerm: clean === 'No clear text' ? '' : clean,
@@ -813,7 +814,7 @@ html_content = """<!DOCTYPE html>
     // 1-Tap eBay Sold & Vinted Price Comps
     function openComp(site) {
       let query = currentItem ? (currentItem.searchTerm || currentItem.title || '') : '';
-      query = query.replace(/^(Brand:|Read:|Book ISBN:)\\s*/i, '').replace(/["']/g, '').replace(/\\(.*?\\)/g, '').trim();
+      query = query.replace(/^(Brand:|Read:|Book ISBN:)\s*/i, '').replace(/["']/g, '').replace(/\(.*?\)/g, '').trim();
       if (!query || query.toLowerCase().includes('hold ') || query.toLowerCase().includes('loading')) {
         query = prompt('Search ' + site.toUpperCase() + ' for:') || '';
       }
@@ -914,7 +915,8 @@ html_content = """<!DOCTYPE html>
 
     function exportCSV() {
       const rows = [['Time', 'Item', 'Route', 'Bin/Tag', 'Estimated Price'], ...scannedLog.map(r => [r.time, `"${r.title}"`, r.route, `"${r.bin}"`, r.price])];
-      const csv = rows.map(e => e.join(',')).join('\\n');
+      const csv = rows.map(e => e.join(',')).join('
+');
       const blob = new Blob([csv], { type: 'text/csv' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
@@ -924,9 +926,3 @@ html_content = """<!DOCTYPE html>
   </script>
 </body>
 </html>
-"""
-
-with open("index.html", "w", encoding="utf-8") as f:
-    f.write(html_content)
-
-print("Regenerated CharitySort AR v6 index.html successfully.")
