@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+html_content = """<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#0f172a" />
-  <title>CharitySort AR v4 — Roboflow YOLOv8/v11 + Dataset Capture</title>
+  <title>CharitySort AR v6 — Roboflow + Live eBay Visual Search</title>
   <!-- Roboflow InferenceJS (runs custom YOLOv8/YOLOv11 models on-device in browser WebWorker) + Tesseract OCR -->
   <script src="https://cdn.jsdelivr.net/npm/inferencejs@1.3.0/dist/inference.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
@@ -42,7 +42,7 @@
       transition: all 0.16s ease;
     }
     .reticle::after {
-      content: 'ROBOFLOW SCAN ZONE';
+      content: 'SCAN ZONE';
       position: absolute;
       top: -20px; left: 50%;
       transform: translateX(-50%);
@@ -69,7 +69,7 @@
       left: 50%;
       transform: translateX(-50%);
       width: 92%;
-      max-width: 380px;
+      max-width: 390px;
       background: rgba(15, 23, 42, 0.94);
       border-left: 6px solid #8b5cf6;
       border-radius: 14px;
@@ -110,17 +110,17 @@
       flex: 1;
       border: none;
       border-radius: 8px;
-      padding: 7px 5px;
+      padding: 8px 4px;
       font-size: 11px;
       font-weight: 700;
       color: #fff;
       cursor: pointer;
       text-align: center;
     }
+    .btn-ebay-api { background: #2563eb; }
     .btn-snap { background: #9333ea; }
     .btn-ebay { background: #0369a1; }
     .btn-vinted { background: #0d9488; }
-    .btn-oxfam { background: #15803d; }
 
     /* Top Control Bar */
     #controls {
@@ -151,7 +151,6 @@
     }
     button.active { background: #16a34a; border-color: #22c55e; }
     button.primary { background: #2563eb; border-color: #3b82f6; }
-    button.rf-btn { background: #7c3aed; border-color: #a855f7; }
 
     /* Launch Overlay */
     #start-overlay {
@@ -193,13 +192,6 @@
       overflow-y: auto;
     }
     .drawer h2 { font-size: 16px; color: #a855f7; margin-bottom: 6px; }
-    .field-group { margin-bottom: 12px; }
-    .field-group label { display: block; font-size: 11px; font-weight: 700; color: #94a3b8; margin-bottom: 4px; text-transform: uppercase; }
-    input, select {
-      width: 100%;
-      background: #0f172a; color: #fff; border: 1px solid #475569;
-      border-radius: 8px; padding: 8px 10px; font-size: 13px;
-    }
     .snap-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
@@ -225,17 +217,16 @@
 
   <!-- Launch Overlay -->
   <div id="start-overlay">
-    <h1>CharitySort AR v4 (Roboflow)</h1>
-    <p>Run custom-trained Roboflow YOLOv8/YOLOv11 models directly on your phone GPU via <b>inferencejs</b>, capture labeled dataset photos while sorting, and scan barcodes &amp; brand tags.</p>
-    <button id="start-btn" onclick="initApp()">Launch Roboflow Scanner</button>
-    <div id="model-status">Ready to initialize rear camera &amp; Roboflow InferenceEngine...</div>
+    <h1>CharitySort AR</h1>
+    <p>Plug-and-play AI donation scanner with Roboflow vision, live eBay UK visual price matching, ISBN barcode lookup, and brand OCR.</p>
+    <button id="start-btn" onclick="initApp()">Start Sorting Scanner</button>
+    <div id="model-status">Ready to initialize rear camera &amp; AI vision model...</div>
   </div>
 
   <!-- Top Control Bar -->
   <div id="controls">
     <button id="btn-mode" onclick="toggleVRMode()">Mode: Single</button>
     <button id="btn-torch" onclick="toggleTorch()">Torch: OFF</button>
-    <button class="rf-btn" onclick="openDrawer('rf-drawer')">Roboflow Setup</button>
     <button onclick="scanBrandLabel()">Read Tag</button>
     <button id="btn-ai" class="active" onclick="toggleAI()">Model: ON</button>
     <button id="btn-audio" class="active" onclick="toggleAudio()">Voice: ON</button>
@@ -254,19 +245,19 @@
       <div class="reticle" id="reticle-left"></div>
       <div class="hud-badge">
         <div class="badge-header">
-          <span class="badge-route route-ready" id="route-left">READY</span>
-          <span class="badge-source" id="source-left">ROBOFLOW YOLOv8/v11</span>
+          <span class="badge-route route-ready" id="route-left">STARTING</span>
+          <span class="badge-source" id="source-left">ROBOFLOW AI</span>
         </div>
-        <div class="badge-title" id="title-left">Tap "Roboflow Setup" to connect your Model ID</div>
+        <div class="badge-title" id="title-left">Loading pre-configured vision model...</div>
         <div class="badge-meta">
-          <span id="bin-left">Or tap "Snap Dataset" to capture training photos</span>
+          <span id="bin-left">Hold item inside center scan zone</span>
           <span class="badge-price" id="price-left">£0.00</span>
         </div>
         <div class="hud-actions">
-          <button class="hud-btn btn-snap" onclick="openDrawer('snap-drawer')">Snap Dataset (<span id="snap-count">0</span>)</button>
+          <button class="hud-btn btn-ebay-api" onclick="visualSearchEbay()">eBay Scan</button>
+          <button class="hud-btn btn-snap" onclick="openDrawer('snap-drawer')">Snap (<span id="snap-count">0</span>)</button>
           <button class="hud-btn btn-ebay" onclick="openComp('ebay')">eBay Sold</button>
           <button class="hud-btn btn-vinted" onclick="openComp('vinted')">Vinted</button>
-          <button class="hud-btn btn-oxfam" onclick="openComp('oxfam')">Oxfam</button>
         </div>
       </div>
     </div>
@@ -276,61 +267,32 @@
       <div class="reticle" id="reticle-right"></div>
       <div class="hud-badge">
         <div class="badge-header">
-          <span class="badge-route route-ready" id="route-right">READY</span>
-          <span class="badge-source" id="source-right">ROBOFLOW YOLOv8/v11</span>
+          <span class="badge-route route-ready" id="route-right">STARTING</span>
+          <span class="badge-source" id="source-right">ROBOFLOW AI</span>
         </div>
-        <div class="badge-title" id="title-right">Tap "Roboflow Setup" to connect your Model ID</div>
+        <div class="badge-title" id="title-right">Loading pre-configured vision model...</div>
         <div class="badge-meta">
-          <span id="bin-right">Or tap "Snap Dataset" to capture training photos</span>
+          <span id="bin-right">Hold item inside center scan zone</span>
           <span class="badge-price" id="price-right">£0.00</span>
         </div>
         <div class="hud-actions">
-          <button class="hud-btn btn-snap" onclick="openDrawer('snap-drawer')">Snap Dataset</button>
+          <button class="hud-btn btn-ebay-api" onclick="visualSearchEbay()">eBay Scan</button>
+          <button class="hud-btn btn-snap" onclick="openDrawer('snap-drawer')">Snap</button>
           <button class="hud-btn btn-ebay" onclick="openComp('ebay')">eBay Sold</button>
           <button class="hud-btn btn-vinted" onclick="openComp('vinted')">Vinted</button>
-          <button class="hud-btn btn-oxfam" onclick="openComp('oxfam')">Oxfam</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Roboflow Model Configuration Drawer -->
-  <div class="drawer" id="rf-drawer">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-      <h2>Connect Roboflow Model (Saved on Phone)</h2>
-      <button onclick="closeDrawers()">Close</button>
-    </div>
-    <p style="font-size:12px; color:#cbd5e1; line-height:1.45; margin-bottom:12px;">
-      1. Clone a clothing/thrift model on <b>universe.roboflow.com</b> or train your own project.<br/>
-      2. Copy your <b>Model ID</b> (e.g. <code>workspace/clothing-detection-yolov8</code>) and your <b>Publishable Key</b> (from Workspace Settings → API Keys).
-    </p>
-
-    <div class="field-group">
-      <label>Roboflow Model ID (workspace/model-slug)</label>
-      <input id="rf-model-id" placeholder="e.g. charity-sort/uk-donations-yolov8" />
-    </div>
-    <div class="field-group">
-      <label>Roboflow Publishable Key (rf_...)</label>
-      <input id="rf-pub-key" placeholder="rf_xxxxxxxxxxxxxxxxxxxx" />
-    </div>
-    <div class="field-group">
-      <label>Minimum Confidence Threshold (%)</label>
-      <input id="rf-conf" type="number" value="45" min="15" max="95" />
-    </div>
-    <div style="display:flex; gap:8px;">
-      <button class="primary" style="flex:1; padding:10px;" onclick="saveAndLoadRoboflow()">Save &amp; Start Roboflow Worker</button>
-    </div>
-    <div id="rf-worker-status" style="margin-top:10px; font-size:12px; color:#4ade80;"></div>
-  </div>
-
   <!-- Dataset Photo Capture Drawer (Collect Training Images While Sorting) -->
   <div class="drawer" id="snap-drawer">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-      <h2>Snap &amp; Label Training Photo for Roboflow</h2>
+      <h2>Snap &amp; Label Training Photo</h2>
       <button onclick="closeDrawers()">Close</button>
     </div>
     <p style="font-size:12px; color:#cbd5e1; margin-bottom:10px;">
-      Hold an item inside the blue scan box and tap its true category below. It immediately downloads a clean <b>416×416 JPEG</b> named with the label so you can drag-and-drop the batch straight into Roboflow to train!
+      Hold an item inside the blue scan box and tap its true category below to save a labeled <b>416×416 JPEG</b> for custom model training.
     </p>
     <div class="snap-grid" id="snap-grid"></div>
   </div>
@@ -351,6 +313,21 @@
   </div>
 
   <script>
+    // =========================================================================
+    // 1. PRE-CONFIGURED ROBOFLOW BACKEND SETTINGS
+    // =========================================================================
+    const ROBOFLOW_CONFIG = {
+      modelId: "object-detection-bounding-box-fg9op/clothing-detection-scn9m/1",
+      publishableKey: "rf_EjWwHtbu9BQaXkIpj3WGUOWn4l32",
+      confidenceThreshold: 0.42
+    };
+
+    // =========================================================================
+    // 2. PRE-CONFIGURED EBAY PROXY WORKER URL (Keeps your eBay Cert ID secret!)
+    // =========================================================================
+    // Paste your deployed Cloudflare Worker URL below once created:
+    const EBAY_WORKER_URL = "https://ebay-visual-proxy.<your-subdomain>.workers.dev";
+
     const video = document.getElementById('camera');
     const canvasL = document.getElementById('canvas-left');
     const canvasR = document.getElementById('canvas-right');
@@ -365,6 +342,7 @@
     let audioEnabled = true;
     let isVRMode = false;
     let ocrBusy = false;
+    let ebayBusy = false;
 
     // Roboflow InferenceJS Engine State
     let inferEngine = null;
@@ -379,7 +357,7 @@
     let scannedLog = [];
     let capturedPhotosCount = 0;
 
-    // Flexible Charity Pricing & Routing Matrix (matches common Roboflow Universe clothing/retail class labels)
+    // Charity Pricing & Routing Matrix
     const CHARITY_CLASS_RULES = [
       { match: ['coat', 'jacket', 'outerwear', 'blazer', 'parka', 'trench'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Outerwear Rail • Blue Tag', price: '£8.50' },
       { match: ['sweater', 'jumper', 'hoodie', 'cardigan', 'knitwear', 'sweatshirt'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Knitwear Rail • Green Tag', price: '£4.50' },
@@ -387,10 +365,10 @@
       { match: ['dress', 'gown', 'jumpsuit', 'skirt'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Ladies Rail • Green Tag', price: '£5.50' },
       { match: ['jeans', 'trousers', 'pants', 'shorts', 'denim'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Trousers Rack • Green Tag', price: '£5.00' },
       { match: ['shoe', 'boot', 'sneaker', 'trainer', 'sandal', 'footwear', 'heel'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Footwear Rack • Check Soles', price: '£6.50' },
-      { match: ['bag', 'handbag', 'purse', 'backpack', 'rucksack', 'wallet'], route: 'CHECK BRAND TAG', routeClass: 'route-online', bin: 'Accessories • Tap Read Tag', price: '£6.50' },
+      { match: ['bag', 'handbag', 'purse', 'backpack', 'rucksack', 'wallet'], route: 'CHECK BRAND TAG', routeClass: 'route-online', bin: 'Accessories • Tap eBay Scan or Read Tag', price: '£6.50' },
       { match: ['hat', 'cap', 'beanie', 'scarf', 'tie', 'belt', 'glasses', 'sunglasses'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Accessories Stand • Red Tag', price: '£2.50' },
       { match: ['book', 'hardback', 'paperback', 'novel'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Bookcase • Scan ISBN if visible', price: '£2.00' },
-      { match: ['mug', 'cup', 'plate', 'bowl', 'vase', 'ceramic', 'glass', 'teapot'], route: 'CHECK BASE STAMP', routeClass: 'route-floor', bin: 'Bric-a-Brac • Green Tag', price: '£2.50' },
+      { match: ['mug', 'cup', 'plate', 'bowl', 'vase', 'ceramic', 'glass', 'teapot'], route: 'CHECK BASE STAMP', routeClass: 'route-floor', bin: 'Bric-a-Brac • Tap eBay Scan', price: '£2.50' },
       { match: ['toy', 'plush', 'teddy', 'doll', 'lego', 'game', 'puzzle'], route: 'CHECK CE LABEL', routeClass: 'route-floor', bin: 'Toys & Games • Check Parts', price: '£3.00' },
       { match: ['vinyl', 'record', 'cd', 'dvd', 'blu-ray'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Media Rack • Red Tag', price: '£2.00' },
       { match: ['laptop', 'phone', 'tablet', 'camera', 'console', 'speaker', 'electronic'], route: 'PAT / ONLINE TRIAGE', routeClass: 'route-online', bin: 'Electrical / Manager Cage', price: '£25.00+' },
@@ -425,7 +403,7 @@
         return {
           route: found.route,
           routeClass: found.routeClass,
-          title: clean.replace(/\w/g, c => c.toUpperCase()),
+          title: clean.replace(/\\b\\w/g, c => c.toUpperCase()),
           searchTerm: clean,
           bin: found.bin,
           price: found.price
@@ -434,7 +412,7 @@
       return {
         route: 'SHOP FLOOR',
         routeClass: 'route-floor',
-        title: clean.replace(/\w/g, c => c.toUpperCase()),
+        title: clean.replace(/\\b\\w/g, c => c.toUpperCase()),
         searchTerm: clean,
         bin: 'General Triage • Check Condition',
         price: '£3.50'
@@ -443,11 +421,6 @@
 
     async function initApp() {
       renderSnapGrid();
-      // Pre-fill saved Roboflow credentials if previously entered
-      document.getElementById('rf-model-id').value = localStorage.getItem('rf_model_id') || '';
-      document.getElementById('rf-pub-key').value = localStorage.getItem('rf_pub_key') || '';
-      document.getElementById('rf-conf').value = localStorage.getItem('rf_conf') || '45';
-
       const statusEl = document.getElementById('model-status');
       try {
         statusEl.textContent = 'Starting rear camera & continuous autofocus...';
@@ -481,17 +454,8 @@
         renderLoop();
         startBarcodeLoop();
 
-        // Auto-start Roboflow InferenceJS worker if credentials were already saved
-        if (localStorage.getItem('rf_model_id') && localStorage.getItem('rf_pub_key')) {
-          await startRoboflowWorker();
-        } else {
-          updateHUD({
-            route: 'SETUP REQUIRED', routeClass: 'route-ready', source: 'ROBOFLOW',
-            title: 'Tap "Roboflow Setup" to enter Model ID & Key',
-            bin: 'Or use "Snap Dataset" to capture training images', price: '£0.00'
-          });
-          speak('Camera ready. Open Roboflow setup to connect your model.');
-        }
+        // Automatically start the pre-configured Roboflow worker on launch
+        await startRoboflowWorker();
       } catch (err) {
         statusEl.textContent = 'Camera error: ' + err.message + '. Check HTTPS & camera permissions.';
       }
@@ -514,7 +478,6 @@
           if (idx === 1 && !isVRMode) return;
           ctx.drawImage(video, 0, 0, canvasL.width, canvasL.height);
 
-          // Draw live Roboflow bounding boxes mapped from center scan zone
           latestDetections.forEach(det => {
             ctx.strokeStyle = '#a855f7';
             ctx.lineWidth = 4;
@@ -531,67 +494,56 @@
       requestAnimationFrame(renderLoop);
     }
 
-    // 1. Initialize & Run Roboflow InferenceJS WebWorker
-    async function saveAndLoadRoboflow() {
-      const modelId = document.getElementById('rf-model-id').value.trim();
-      const pubKey = document.getElementById('rf-pub-key').value.trim();
-      const conf = document.getElementById('rf-conf').value.trim() || '45';
-      if (!modelId || !pubKey) {
-        alert('Please enter both your Roboflow Model ID and Publishable Key.');
+    // 1. Auto-Start Pre-Configured Roboflow InferenceJS WebWorker
+    async function startRoboflowWorker() {
+      const { modelId, publishableKey, confidenceThreshold } = ROBOFLOW_CONFIG;
+
+      if (!publishableKey || publishableKey === "YOUR_ROBOFLOW_PUBLISHABLE_KEY") {
+        updateHUD({
+          route: 'KEY MISSING', routeClass: 'route-online', source: 'CONFIG',
+          title: 'Add your Roboflow Publishable Key in index.html',
+          bin: 'Barcode & Read Tag OCR still active', price: '£0.00'
+        });
         return;
       }
-      localStorage.setItem('rf_model_id', modelId);
-      localStorage.setItem('rf_pub_key', pubKey);
-      localStorage.setItem('rf_conf', conf);
-      closeDrawers();
-      await startRoboflowWorker();
-    }
-
-    async function startRoboflowWorker() {
-      const modelId = localStorage.getItem('rf_model_id');
-      const pubKey = localStorage.getItem('rf_pub_key');
-      const confThreshold = (parseInt(localStorage.getItem('rf_conf') || '45', 10)) / 100;
 
       if (typeof inferencejs === 'undefined') {
-        alert('Roboflow inferencejs failed to load from CDN. Check internet connection.');
+        updateHUD({
+          route: 'OFFLINE MODE', routeClass: 'route-online', source: 'NETWORK',
+          title: 'Offline — Barcode & OCR active', bin: 'Connect Wi-Fi to load vision model', price: '£0.00'
+        });
         return;
       }
 
       updateHUD({
-        route: 'LOADING MODEL', routeClass: 'route-ready', source: 'ROBOFLOW WORKER',
-        title: `Downloading ${modelId}...`, bin: 'Compiling WebGL/WASM model on phone', price: '...'
+        route: 'LOADING AI', routeClass: 'route-ready', source: 'ROBOFLOW WORKER',
+        title: 'Initializing clothing & object detector...', bin: 'Please wait ~5 seconds', price: '...'
       });
 
       try {
         if (!inferEngine) inferEngine = new inferencejs.InferenceEngine();
-        if (rfWorkerId !== null) {
-          await inferEngine.stopWorker(rfWorkerId).catch(() => {});
-          rfWorkerId = null;
-        }
-
-        rfWorkerId = await inferEngine.startWorkerByModelId(modelId, pubKey, [
-          { scoreThreshold: confThreshold, iouThreshold: 0.5, maxNumBoxes: 5 }
+        rfWorkerId = await inferEngine.startWorkerByModelId(modelId, publishableKey, [
+          { scoreThreshold: confidenceThreshold, iouThreshold: 0.5, maxNumBoxes: 5 }
         ]);
 
-        document.getElementById('rf-worker-status').textContent = `Active worker ID: ${rfWorkerId}`;
         updateHUD({
           route: 'SCANNING', routeClass: 'route-floor', source: 'ROBOFLOW LIVE',
-          title: 'Hold item inside center scan zone', bin: `Model: ${modelId}`, price: '£0.00'
+          title: 'Hold donation inside center scan zone', bin: 'AI Vision + eBay Visual Scan Ready', price: '£0.00'
         });
-        speak('Roboflow model active.');
+        speak('Scanner ready.');
         startRoboflowLoop();
       } catch (err) {
         updateHUD({
           route: 'MODEL ERROR', routeClass: 'route-rag', source: 'ROBOFLOW',
-          title: 'Could not start Roboflow model', bin: err.message || 'Verify Model ID & Publishable Key', price: '£0.00'
+          title: 'Could not load Roboflow model', bin: 'Check publishableKey in index.html', price: '£0.00'
         });
       }
     }
 
     function startRoboflowLoop() {
       setInterval(async () => {
-        if (!aiEnabled || rfWorkerId === null || rfBusy || ocrBusy || video.readyState !== video.HAVE_ENOUGH_DATA) return;
-        if (Date.now() - lastDetectionTime < 3500 && lastDetectionKey.startsWith('ISBN_')) return;
+        if (!aiEnabled || rfWorkerId === null || rfBusy || ocrBusy || ebayBusy || video.readyState !== video.HAVE_ENOUGH_DATA) return;
+        if (Date.now() - lastDetectionTime < 4500 && (lastDetectionKey.startsWith('ISBN_') || lastDetectionKey === 'EBAY_SCAN')) return;
 
         rfBusy = true;
         try {
@@ -603,12 +555,10 @@
           if (bitmap.close) bitmap.close();
 
           if (predictions && predictions.length > 0) {
-            // Sort highest confidence first
             predictions.sort((a, b) => (b.confidence || 0) - (a.confidence || 0));
             const top = predictions[0];
             const scale = roiInfo.cropSize / 416;
 
-            // Map Roboflow center-origin bounding boxes back to full screen video coordinates
             latestDetections = predictions.map(p => {
               const bx = p.bbox.x - p.bbox.width / 2;
               const by = p.bbox.y - p.bbox.height / 2;
@@ -621,7 +571,6 @@
               };
             });
 
-            // 3-frame stability check
             candidateBuffer.push(top.class);
             if (candidateBuffer.length > 3) candidateBuffer.shift();
             const hits = candidateBuffer.filter(c => c === top.class).length;
@@ -635,7 +584,7 @@
                 const mapped = mapDetectedClassToCharityRule(top.class);
                 updateHUD({
                   ...mapped,
-                  source: `ROBOFLOW (${Math.round(top.confidence * 100)}%)`,
+                  source: `AI MATCH (${Math.round(top.confidence * 100)}%)`,
                   speech: `${mapped.title}. ${mapped.price}.`
                 });
               }
@@ -655,7 +604,83 @@
       }, 260);
     }
 
-    // 2. Capture Labeled 416x416 Training Images for Roboflow Upload
+    // 2. Live eBay UK Visual Search via Cloudflare Worker Proxy (Keeps Cert ID Secret)
+    async function visualSearchEbay() {
+      if (ebayBusy) return;
+      if (!EBAY_WORKER_URL || EBAY_WORKER_URL === "YOUR_CLOUDFLARE_WORKER_URL") {
+        updateHUD({
+          route: 'EBAY WORKER NEEDED', routeClass: 'route-online', source: 'CONFIG',
+          title: 'Set EBAY_WORKER_URL in index.html',
+          bin: 'Use eBay Sold button below in the meantime', price: '£0.00'
+        });
+        return;
+      }
+
+      ebayBusy = true;
+      lastDetectionKey = 'EBAY_SCAN';
+      lastDetectionTime = Date.now();
+      setReticleState('locking');
+      updateHUD({
+        route: 'EBAY VISUAL SCAN', routeClass: 'route-ready', source: 'EBAY UK API',
+        title: 'Matching photo on eBay UK...', bin: 'Hold item steady inside scan box', price: '...'
+      });
+      speak('Searching eBay.');
+
+      try {
+        captureCenterROI();
+        const base64Image = roiCanvas.toDataURL('image/jpeg', 0.78).split(',')[1];
+
+        const res = await fetch(EBAY_WORKER_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ image: base64Image })
+        });
+        const data = await res.json();
+        const items = data.itemSummaries || [];
+
+        if (items.length === 0) {
+          setReticleState('');
+          updateHUD({
+            route: 'NO VISUAL MATCH', routeClass: 'route-floor', source: 'EBAY UK',
+            title: 'No exact photo match found', bin: 'Try Read Tag OCR or standard shelf price', price: '£3.50',
+            speech: 'No visual match found.'
+          });
+          return;
+        }
+
+        const prices = items
+          .map(i => parseFloat(i.price?.value))
+          .filter(n => !isNaN(n))
+          .sort((a, b) => a - b);
+
+        const median = prices.length ? prices[Math.floor(prices.length / 2)] : 0;
+        const topTitle = items[0].title;
+        const isHighValue = median >= 15.0;
+
+        setReticleState('detected');
+        lastDetectionTime = Date.now();
+        updateHUD({
+          route: isHighValue ? 'ONLINE / EBAY TRIAGE' : 'SHOP FLOOR',
+          routeClass: isHighValue ? 'route-online' : 'route-floor',
+          source: `EBAY MATCH (${items.length} COMPS)`,
+          title: topTitle,
+          searchTerm: topTitle,
+          bin: isHighValue ? 'High-Value Online Cage' : 'Shop Floor • Priced by Comps',
+          price: `£${median.toFixed(2)}`,
+          speech: `Matched ${topTitle.split(' ').slice(0, 4).join(' ')}. Median price ${median.toFixed(0)} pounds.`
+        });
+      } catch (err) {
+        setReticleState('');
+        updateHUD({
+          route: 'API ERROR', routeClass: 'route-rag', source: 'EBAY WORKER',
+          title: 'Could not reach eBay proxy', bin: 'Check Worker URL or Wi-Fi connection', price: '£0.00'
+        });
+      } finally {
+        ebayBusy = false;
+      }
+    }
+
+    // 3. Capture Labeled 416x416 Training Images
     function renderSnapGrid() {
       document.getElementById('snap-grid').innerHTML = DATASET_LABELS.map(lbl => `
         <button class="snap-btn" onclick="captureLabeledSample('${lbl}')">${lbl.replace('_', ' ').toUpperCase()}</button>
@@ -678,13 +703,13 @@
       }, 'image/jpeg', 0.92);
     }
 
-    // 3. Hardware Barcode & Open Library ISBN Lookup
+    // 4. Hardware Barcode & Open Library ISBN Lookup
     function startBarcodeLoop() {
       if (!('BarcodeDetector' in window)) return;
       const detector = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'qr_code'] });
 
       setInterval(async () => {
-        if (video.readyState !== video.HAVE_ENOUGH_DATA || ocrBusy) return;
+        if (video.readyState !== video.HAVE_ENOUGH_DATA || ocrBusy || ebayBusy) return;
         try {
           captureCenterROI();
           let barcodes = await detector.detect(roiCanvas);
@@ -717,7 +742,7 @@
             const data = await res.json();
             const title = data.title || `Book (${code})`;
             const pubDate = data.publish_date || '';
-            const isVintage = /19[0-7]\d/.test(pubDate);
+            const isVintage = /19[0-7]\\d/.test(pubDate);
             updateHUD(isVintage
               ? { route: 'ONLINE TRIAGE', routeClass: 'route-online', source: 'ISBN MATCH', title: `${title} (${pubDate})`, searchTerm: `${title} ${code}`, bin: 'Vintage Book Cage', price: '£12.00+', speech: `Vintage edition. ${title}. Route to online triage.` }
               : { route: 'SHOP FLOOR', routeClass: 'route-floor', source: 'ISBN MATCH', title: title, searchTerm: `${title} ${code}`, bin: 'Fiction / General Shelf', price: '£2.00', speech: `${title}. Two pounds.` }
@@ -737,7 +762,7 @@
       }
     }
 
-    // 4. Brand Tag OCR
+    // 5. Brand Tag OCR
     async function scanBrandLabel() {
       if (ocrBusy || typeof Tesseract === 'undefined') return;
       ocrBusy = true;
@@ -760,7 +785,7 @@
         roiCtx.putImageData(imgData, 0, 0);
 
         const result = await Tesseract.recognize(roiCanvas, 'eng');
-        const rawText = (result.data.text || '').toUpperCase().replace(/[^A-Z0-9\s]/g, ' ');
+        const rawText = (result.data.text || '').toUpperCase().replace(/[^A-Z0-9\\s]/g, ' ');
         const matchedBrand = BRAND_RULES.find(b => rawText.includes(b.keyword));
 
         if (matchedBrand) {
@@ -771,7 +796,7 @@
             speech: `${matchedBrand.keyword}. ${matchedBrand.price}.`
           });
         } else {
-          const clean = rawText.trim().split(/\s+/).slice(0, 4).join(' ') || 'No clear text';
+          const clean = rawText.trim().split(/\\s+/).slice(0, 4).join(' ') || 'No clear text';
           updateHUD({
             route: 'UNLISTED BRAND', routeClass: 'route-floor', source: 'OCR RESULT',
             title: `Read: "${clean}"`, searchTerm: clean === 'No clear text' ? '' : clean,
@@ -785,18 +810,18 @@
       }
     }
 
+    // 1-Tap eBay Sold & Vinted Price Comps
     function openComp(site) {
       let query = currentItem ? (currentItem.searchTerm || currentItem.title || '') : '';
-      query = query.replace(/^(Brand:|Read:|Book ISBN:)\s*/i, '').replace(/["']/g, '').replace(/\(.*?\)/g, '').trim();
-      if (!query || query.toLowerCase().includes('tap ')) {
+      query = query.replace(/^(Brand:|Read:|Book ISBN:)\\s*/i, '').replace(/["']/g, '').replace(/\\(.*?\\)/g, '').trim();
+      if (!query || query.toLowerCase().includes('hold ') || query.toLowerCase().includes('loading')) {
         query = prompt('Search ' + site.toUpperCase() + ' for:') || '';
       }
       if (!query.trim()) return;
       const q = encodeURIComponent(query.trim());
       const urls = {
         ebay: `https://www.ebay.co.uk/sch/i.html?_nkw=${q}&LH_Complete=1&LH_Sold=1`,
-        vinted: `https://www.vinted.co.uk/catalog?search_text=${q}`,
-        oxfam: `https://onlineshop.oxfam.org.uk/shop?Ntt=${q}`
+        vinted: `https://www.vinted.co.uk/catalog?search_text=${q}`
       };
       window.open(urls[site], '_blank', 'noopener');
     }
@@ -889,7 +914,7 @@
 
     function exportCSV() {
       const rows = [['Time', 'Item', 'Route', 'Bin/Tag', 'Estimated Price'], ...scannedLog.map(r => [r.time, `"${r.title}"`, r.route, `"${r.bin}"`, r.price])];
-      const csv = rows.map(e => e.join(',')).join('\n');
+      const csv = rows.map(e => e.join(',')).join('\\n');
       const blob = new Blob([csv], { type: 'text/csv' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
@@ -899,3 +924,9 @@
   </script>
 </body>
 </html>
+"""
+
+with open("index.html", "w", encoding="utf-8") as f:
+    f.write(html_content)
+
+print("Regenerated CharitySort AR v6 index.html successfully.")
