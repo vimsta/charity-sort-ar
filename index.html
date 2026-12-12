@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#0f172a" />
-  <title>CharitySort AR v9 — Dynamic DVD/Game Barcode Title + Average eBay Pricing</title>
+  <title>CharitySort AR v10 — Live Worker Connection Status + Dynamic eBay Average Pricing</title>
   <!-- Roboflow InferenceJS + TensorFlow.js COCO-SSD (Full MobileNetV2) + Tesseract OCR -->
   <script src="https://cdn.jsdelivr.net/npm/inferencejs@1.3.0/dist/inference.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
@@ -71,7 +71,7 @@
       left: 50%;
       transform: translateX(-50%);
       width: 92%;
-      max-width: 405px;
+      max-width: 410px;
       background: rgba(15, 23, 42, 0.94);
       border-left: 6px solid #8b5cf6;
       border-radius: 14px;
@@ -81,7 +81,7 @@
       pointer-events: auto;
       z-index: 30;
     }
-    .badge-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; gap: 6px; }
+    .badge-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; gap: 6px; }
     .badge-route {
       font-size: 11px;
       font-weight: 800;
@@ -95,6 +95,33 @@
     .route-floor { background: #16a34a; color: #fff; }
     .route-online { background: #d97706; color: #fff; }
     .route-rag { background: #dc2626; color: #fff; }
+
+    /* Live Cloudflare Worker Status Pill */
+    .worker-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 10px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(30, 41, 59, 0.95);
+      border: 1px solid #475569;
+      color: #cbd5e1;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .worker-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #facc15;
+    }
+    .worker-pill.online { border-color: #22c55e; color: #bbf7d0; }
+    .worker-pill.online .worker-dot { background: #22c55e; box-shadow: 0 0 6px #22c55e; }
+    .worker-pill.offline { border-color: #ef4444; color: #fecaca; }
+    .worker-pill.offline .worker-dot { background: #ef4444; }
+    .worker-pill.checking .worker-dot { background: #38bdf8; }
 
     .badge-source { font-size: 10px; color: #94a3b8; font-weight: 700; text-transform: uppercase; text-align: right; }
     .badge-title-row {
@@ -240,9 +267,9 @@
   <!-- Launch Overlay -->
   <div id="start-overlay">
     <h1>CharitySort AR</h1>
-    <p>Real-time donation scanner with dynamic DVD/Game/Book barcode title lookup, live eBay average pricing, dual AI vision, and brand OCR.</p>
+    <p>Real-time donation scanner with live Cloudflare eBay UK average pricing, DVD/Game/Book barcode title lookup, dual AI vision, and brand OCR.</p>
     <button id="start-btn" onclick="initApp()">Start Sorting Scanner</button>
-    <div id="model-status">Ready to initialize rear camera &amp; AI models...</div>
+    <div id="model-status">Ready to initialize rear camera, AI models &amp; eBay Worker...</div>
   </div>
 
   <!-- Top Control Bar -->
@@ -268,6 +295,10 @@
       <div class="hud-badge">
         <div class="badge-header">
           <span class="badge-route route-ready" id="route-left">STARTING</span>
+          <span class="worker-pill checking" id="worker-pill-left" onclick="verifyEbayWorker(true)" title="Tap to re-test Cloudflare eBay Worker">
+            <span class="worker-dot"></span>
+            <span id="worker-text-left">EBAY API: TESTING...</span>
+          </span>
           <span class="badge-source" id="source-left">DUAL AI</span>
         </div>
         <div class="badge-title-row">
@@ -292,6 +323,10 @@
       <div class="hud-badge">
         <div class="badge-header">
           <span class="badge-route route-ready" id="route-right">STARTING</span>
+          <span class="worker-pill checking" id="worker-pill-right" onclick="verifyEbayWorker(true)">
+            <span class="worker-dot"></span>
+            <span id="worker-text-right">EBAY API: TESTING...</span>
+          </span>
           <span class="badge-source" id="source-right">DUAL AI</span>
         </div>
         <div class="badge-title-row">
@@ -368,6 +403,7 @@
     let isVRMode = false;
     let ocrBusy = false;
     let ebayBusy = false;
+    let workerStatusState = 'checking'; // 'checking' | 'online' | 'offline'
 
     // Dual Vision Engine State
     let inferEngine = null;
@@ -440,6 +476,109 @@
       { keyword: 'ZARA', tier: 'High Street', route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Main Rail • Green Tag', price: '£5.50' },
       { keyword: 'PRIMARK', tier: 'Budget', route: 'VALUE RAIL', routeClass: 'route-floor', bin: '£2 Value Rail • Yellow Tag', price: '£2.00' }
     ];
+
+    // Update the HUD Cloudflare Worker Connection Pill
+    function setWorkerBadge(state, label) {
+      workerStatusState = state;
+      ['left', 'right'].forEach(side => {
+        const pill = document.getElementById(`worker-pill-${side}`);
+        const txt = document.getElementById(`worker-text-${side}`);
+        if (pill && txt) {
+          pill.className = `worker-pill ${state}`;
+          txt.textContent = label;
+        }
+      });
+    }
+
+    // Live Self-Test: Verifies Cloudflare Worker connects & returns real eBay UK averages
+    async function verifyEbayWorker(manualTap = false) {
+      if (!EBAY_WORKER_URL || EBAY_WORKER_URL === "YOUR_CLOUDFLARE_WORKER_URL" || EBAY_WORKER_URL.includes("<your-subdomain>")) {
+        setWorkerBadge('offline', 'EBAY API: NO URL');
+        return false;
+      }
+
+      setWorkerBadge('checking', 'EBAY API: CHECKING...');
+      if (manualTap) {
+        updateHUD({
+          route: 'TESTING WORKER',
+          routeClass: 'route-ready',
+          source: 'CLOUDFLARE CHECK',
+          title: 'Pinging Cloudflare Worker & eBay UK...',
+          bin: 'Verifying live eBay average response',
+          price: '...'
+        });
+      }
+
+      try {
+        const res = await fetch(EBAY_WORKER_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query: 'Dune DVD' })
+        });
+        const data = await res.json();
+
+        if (!res.ok || data.error) {
+          const errShort = (data.error || `HTTP ${res.status}`).slice(0, 26);
+          setWorkerBadge('offline', `EBAY ERR: ${errShort}`);
+          if (manualTap) {
+            updateHUD({
+              route: 'WORKER ERROR',
+              routeClass: 'route-rag',
+              source: `HTTP ${res.status}`,
+              title: data.error || 'Worker returned an error',
+              bin: 'Check EBAY_CLIENT_ID & EBAY_CLIENT_SECRET in Cloudflare',
+              price: '£0.00'
+            });
+          }
+          return false;
+        }
+
+        const items = data.itemSummaries || [];
+        if (items.length > 0) {
+          const stats = calculateTrimmedAverage(items);
+          setWorkerBadge('online', `EBAY LIVE (${stats.count} COMPS)`);
+          if (manualTap) {
+            updateHUD({
+              route: 'WORKER CONNECTED',
+              routeClass: 'route-floor',
+              source: `EBAY LIVE (${stats.count})`,
+              title: `Verified: "${items[0].title.slice(0, 42)}..."`,
+              searchTerm: 'Dune DVD',
+              bin: `Live eBay UK Avg confirmed • Range £${stats.min.toFixed(0)}–£${stats.max.toFixed(0)}`,
+              price: `£${stats.avg.toFixed(2)}`,
+              speech: `Cloudflare worker connected. Live eBay average ${stats.avg.toFixed(2)} pounds.`
+            });
+          }
+          return true;
+        } else {
+          setWorkerBadge('offline', 'EBAY API: OLD CODE');
+          if (manualTap) {
+            updateHUD({
+              route: 'UPDATE WORKER CODE',
+              routeClass: 'route-online',
+              source: '0 COMPS RETURNED',
+              title: 'Worker reachable, but returned 0 query items',
+              bin: 'Deploy the updated worker.js with body.query support',
+              price: '£0.00'
+            });
+          }
+          return false;
+        }
+      } catch (e) {
+        setWorkerBadge('offline', 'EBAY API: UNREACHABLE');
+        if (manualTap) {
+          updateHUD({
+            route: 'WORKER OFFLINE',
+            routeClass: 'route-rag',
+            source: 'NETWORK ERROR',
+            title: 'Could not connect to Cloudflare Worker',
+            bin: 'Check internet connection or Worker URL',
+            price: '£0.00'
+          });
+        }
+        return false;
+      }
+    }
 
     // Helper: Calculate Trimmed Average Price from eBay Listings
     function calculateTrimmedAverage(items) {
@@ -519,6 +658,8 @@
         renderLoop();
         startBarcodeLoop();
 
+        // Run live Cloudflare Worker verification in parallel with AI model loading
+        verifyEbayWorker(false);
         await startDualVisionEngines();
       } catch (err) {
         statusEl.textContent = 'Camera error: ' + err.message + '. Check HTTPS & camera permissions.';
@@ -729,6 +870,7 @@
     async function visualSearchEbay() {
       if (ebayBusy) return;
       if (!EBAY_WORKER_URL || EBAY_WORKER_URL === "YOUR_CLOUDFLARE_WORKER_URL" || EBAY_WORKER_URL.includes("<your-subdomain>")) {
+        setWorkerBadge('offline', 'EBAY API: NO URL');
         updateHUD({
           route: 'EBAY WORKER NEEDED', routeClass: 'route-online', source: 'CONFIG',
           title: 'Set EBAY_WORKER_URL in index.html',
@@ -741,6 +883,7 @@
       lastDetectionKey = 'EBAY_SCAN';
       lastDetectionTime = Date.now();
       setReticleState('locking');
+      setWorkerBadge('checking', 'EBAY API: SCANNING...');
       updateHUD({
         route: 'EBAY VISUAL SCAN', routeClass: 'route-ready', source: 'EBAY UK API',
         title: 'Calculating average eBay UK price...', bin: 'Hold item steady inside scan box', price: '...'
@@ -757,9 +900,21 @@
           body: JSON.stringify({ image: base64Image })
         });
         const data = await res.json();
+
+        if (!res.ok || data.error) {
+          setWorkerBadge('offline', `EBAY ERR: HTTP ${res.status}`);
+          setReticleState('');
+          updateHUD({
+            route: 'WORKER API ERROR', routeClass: 'route-rag', source: `HTTP ${res.status}`,
+            title: data.error || 'eBay Visual Search failed', bin: 'Check Worker secrets or quota', price: '£0.00'
+          });
+          return;
+        }
+
         const items = data.itemSummaries || [];
 
         if (items.length === 0) {
+          setWorkerBadge('online', 'EBAY LIVE (0 VISUAL)');
           setReticleState('');
           updateHUD({
             route: 'NO VISUAL MATCH', routeClass: 'route-floor', source: 'EBAY UK',
@@ -773,6 +928,7 @@
         const topTitle = items[0].title;
         const isHighValue = stats.avg >= 12.0;
 
+        setWorkerBadge('online', `EBAY LIVE (${stats.count} COMPS)`);
         setReticleState('detected');
         lastDetectionTime = Date.now();
         updateHUD({
@@ -786,6 +942,7 @@
           speech: `Matched ${topTitle.split(' ').slice(0, 4).join(' ')}. Average price ${stats.avg.toFixed(0)} pounds.`
         });
       } catch (err) {
+        setWorkerBadge('offline', 'EBAY API: OFFLINE');
         setReticleState('');
         updateHUD({
           route: 'API ERROR', routeClass: 'route-rag', source: 'EBAY WORKER',
@@ -880,7 +1037,6 @@
             else if (cat.includes('music') || cat.includes('cd')) mediaType = 'Music CD';
             else if (cat.includes('book')) mediaType = 'Book';
 
-            // Clean redundant platform clutter if needed while preserving game/DVD edition
             return {
               title: item.title.trim(),
               pubDate: '',
@@ -896,25 +1052,35 @@
 
     async function lookupEbayAverageByQuery(query, barcode) {
       if (!EBAY_WORKER_URL || EBAY_WORKER_URL === "YOUR_CLOUDFLARE_WORKER_URL" || EBAY_WORKER_URL.includes("<your-subdomain>")) {
+        setWorkerBadge('offline', 'EBAY API: NO URL');
         return null;
       }
+      setWorkerBadge('checking', 'EBAY API: PRICING...');
       try {
         const res = await fetch(EBAY_WORKER_URL, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ query, gtin: barcode })
         });
-        if (!res.ok) return null;
         const data = await res.json();
+        if (!res.ok || data.error) {
+          setWorkerBadge('offline', `EBAY ERR: HTTP ${res.status}`);
+          return null;
+        }
         const items = data.itemSummaries || [];
-        if (items.length === 0) return null;
+        if (items.length === 0) {
+          setWorkerBadge('online', 'EBAY LIVE (0 COMPS)');
+          return null;
+        }
 
         const stats = calculateTrimmedAverage(items);
+        setWorkerBadge('online', `EBAY LIVE (${stats.count} COMPS)`);
         return {
           ...stats,
           matchedTitle: items[0].title || query
         };
       } catch (e) {
+        setWorkerBadge('offline', 'EBAY API: OFFLINE');
         return null;
       }
     }
@@ -968,7 +1134,7 @@
         } else {
           route = 'SHOP FLOOR';
           routeClass = 'route-floor';
-          bin = `Avg £${ebayStats.avg.toFixed(2)} • Range £${ebayStats.min.toFixed(0)}–£${ebayStats.max.toFixed(0)}`;
+          bin = `Live eBay Avg • Range £${ebayStats.min.toFixed(0)}–£${ebayStats.max.toFixed(0)}`;
         }
       } else if (meta && meta.pubDate && /19[0-7]\d/.test(meta.pubDate)) {
         route = 'ONLINE TRIAGE';
@@ -976,13 +1142,12 @@
         bin = `Vintage Edition (${meta.pubDate})`;
         finalPrice = '£12.00+';
       } else if (meta) {
-        // Smart fallback pricing by media type when eBay query isn't enabled on worker yet
         if (meta.mediaType === 'Video Game') {
           finalPrice = '£4.00';
-          bin = 'Games Rack • Tap eBay Sold to verify';
+          bin = 'Games Rack • Fallback Price (0 eBay comps)';
         } else if (meta.mediaType === 'DVD / Blu-ray') {
           finalPrice = '£2.00';
-          bin = 'DVD / Blu-ray Rack • Check Disc';
+          bin = 'DVD / Blu-ray Rack • Fallback Price';
         }
       }
 
@@ -1054,7 +1219,7 @@
     // 1-Tap eBay Sold & Vinted Price Comps
     function openComp(site) {
       let query = currentItem ? (currentItem.searchTerm || currentItem.title || '') : '';
-      query = query.replace(/^(Brand:|Read:|Book ISBN:|DVD \/ Game)\s*/i, '').replace(/["']/g, '').replace(/\(.*?\)/g, '').trim();
+      query = query.replace(/^(Brand:|Read:|Book ISBN:|DVD \/ Game|Verified:)\s*/i, '').replace(/["']/g, '').replace(/\(.*?\)/g, '').trim();
       if (!query || query.toLowerCase().includes('hold ') || query.toLowerCase().includes('loading') || query.toLowerCase().includes('fetching')) {
         query = prompt('Search ' + site.toUpperCase() + ' for:') || '';
       }
@@ -1124,7 +1289,7 @@
     function toggleAudio() {
       audioEnabled = !audioEnabled;
       const btn = document.getElementById('btn-audio');
-      btn.textContent = audioEnabled ? 'Voice: ON' : 'Voice: OFF';
+      btn.textContent = audioEnabled ? 'Voice: ON' : 'Voice: ON';
       btn.classList.toggle('active', audioEnabled);
     }
 
