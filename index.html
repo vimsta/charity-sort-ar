@@ -7,9 +7,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#0f172a" />
-  <title>CharitySort AR v6 — Roboflow + Live eBay Visual Search</title>
-  <!-- Roboflow InferenceJS (runs custom YOLOv8/YOLOv11/RF-DETR models on-device in browser WebWorker) + Tesseract OCR -->
+  <title>CharitySort AR v7 — Dual Vision (Clothing + 80 Household Items) &amp; eBay Visual Search</title>
+  <!-- Roboflow InferenceJS + TensorFlow.js COCO-SSD (80 Household Objects) + Tesseract OCR -->
   <script src="https://cdn.jsdelivr.net/npm/inferencejs@1.3.0/dist/inference.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
@@ -218,9 +220,9 @@
   <!-- Launch Overlay -->
   <div id="start-overlay">
     <h1>CharitySort AR</h1>
-    <p>Plug-and-play AI donation scanner with Roboflow vision, live eBay UK visual price matching, ISBN barcode lookup, and brand OCR.</p>
+    <p>Dual-model AI donation scanner combining Roboflow clothing vision, 80-class household object detection, live eBay UK visual search, ISBN lookup, and brand OCR.</p>
     <button id="start-btn" onclick="initApp()">Start Sorting Scanner</button>
-    <div id="model-status">Ready to initialize rear camera &amp; AI vision model...</div>
+    <div id="model-status">Ready to initialize rear camera &amp; dual AI models...</div>
   </div>
 
   <!-- Top Control Bar -->
@@ -246,9 +248,9 @@
       <div class="hud-badge">
         <div class="badge-header">
           <span class="badge-route route-ready" id="route-left">STARTING</span>
-          <span class="badge-source" id="source-left">ROBOFLOW AI</span>
+          <span class="badge-source" id="source-left">DUAL AI</span>
         </div>
-        <div class="badge-title" id="title-left">Loading pre-configured vision model...</div>
+        <div class="badge-title" id="title-left">Loading clothing &amp; household models...</div>
         <div class="badge-meta">
           <span id="bin-left">Hold item inside center scan zone</span>
           <span class="badge-price" id="price-left">£0.00</span>
@@ -268,9 +270,9 @@
       <div class="hud-badge">
         <div class="badge-header">
           <span class="badge-route route-ready" id="route-right">STARTING</span>
-          <span class="badge-source" id="source-right">ROBOFLOW AI</span>
+          <span class="badge-source" id="source-right">DUAL AI</span>
         </div>
-        <div class="badge-title" id="title-right">Loading pre-configured vision model...</div>
+        <div class="badge-title" id="title-right">Loading clothing &amp; household models...</div>
         <div class="badge-meta">
           <span id="bin-right">Hold item inside center scan zone</span>
           <span class="badge-price" id="price-right">£0.00</span>
@@ -314,7 +316,7 @@
 
   <script>
     // =========================================================================
-    // 1. PRE-CONFIGURED ROBOFLOW BACKEND SETTINGS (Roboflow 3.0 Browser-Ready)
+    // 1. PRE-CONFIGURED ROBOFLOW BACKEND SETTINGS (Clothing Specialist Model)
     // =========================================================================
     const ROBOFLOW_CONFIG = {
       modelId: "giangproject/clothing-detection-p8vmn/3",
@@ -343,10 +345,11 @@
     let ocrBusy = false;
     let ebayBusy = false;
 
-    // Roboflow InferenceJS Engine State
+    // Dual Vision Engine State (Roboflow Clothing + COCO-SSD Household)
     let inferEngine = null;
     let rfWorkerId = null;
-    let rfBusy = false;
+    let cocoModel = null;
+    let visionBusy = false;
     let latestDetections = [];
     let candidateBuffer = [];
 
@@ -356,23 +359,44 @@
     let scannedLog = [];
     let capturedPhotosCount = 0;
 
-    // Charity Pricing & Routing Matrix
+    // Expanded Charity Pricing & Routing Matrix (Clothing + Everyday Household)
     const CHARITY_CLASS_RULES = [
+      // Clothing & Footwear
       { match: ['coat', 'jacket', 'outerwear', 'blazer', 'parka', 'trench'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Outerwear Rail • Blue Tag', price: '£8.50' },
       { match: ['sweater', 'jumper', 'hoodie', 'cardigan', 'knitwear', 'sweatshirt'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Knitwear Rail • Green Tag', price: '£4.50' },
       { match: ['shirt', 't-shirt', 'tshirt', 'top', 'blouse', 'polo'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Tops Rail • Green Tag', price: '£3.50' },
       { match: ['dress', 'gown', 'jumpsuit', 'skirt'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Ladies Rail • Green Tag', price: '£5.50' },
       { match: ['jeans', 'trousers', 'pants', 'shorts', 'denim'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Trousers Rack • Green Tag', price: '£5.00' },
       { match: ['shoe', 'boot', 'sneaker', 'trainer', 'sandal', 'footwear', 'heel'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Footwear Rack • Check Soles', price: '£6.50' },
+
+      // Bags, Luggage & Accessories
+      { match: ['suitcase', 'luggage'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Large Bags • Check Zips/Wheels', price: '£10.00' },
       { match: ['bag', 'handbag', 'purse', 'backpack', 'rucksack', 'wallet'], route: 'CHECK BRAND TAG', routeClass: 'route-online', bin: 'Accessories • Tap eBay Scan or Read Tag', price: '£6.50' },
+      { match: ['umbrella'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Umbrella Stand • Check Ribs', price: '£3.00' },
       { match: ['hat', 'cap', 'beanie', 'scarf', 'tie', 'belt', 'glasses', 'sunglasses'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Accessories Stand • Red Tag', price: '£2.50' },
+
+      // Kitchen, Dining & Homeware
+      { match: ['mug', 'cup', 'wine glass', 'glass', 'teapot', 'pitcher'], route: 'CHECK BASE STAMP', routeClass: 'route-floor', bin: 'Bric-a-Brac • Check Chips & Stamp', price: '£2.50' },
+      { match: ['plate', 'bowl', 'vase', 'ceramic', 'pot', 'potted plant'], route: 'CHECK BASE STAMP', routeClass: 'route-floor', bin: 'Bric-a-Brac • Tap eBay Scan', price: '£3.50' },
+      { match: ['fork', 'knife', 'spoon', 'cutlery', 'scissors'], route: 'SAFETY CHECK', routeClass: 'route-online', bin: 'Blades / Sharp Box • Age-Restricted', price: '£2.00' },
+      { match: ['bottle', 'thermos', 'flask'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Kitchen Shelf • Check Seal', price: '£2.50' },
+      { match: ['clock', 'mirror', 'lamp', 'frame'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Homeware Shelf • Check Battery/Plug', price: '£5.00' },
+
+      // Small Electricals & Tech
+      { match: ['microwave', 'toaster', 'oven', 'kettle', 'blender', 'coffee', 'hair drier'], route: 'PAT TEST REQUIRED', routeClass: 'route-online', bin: 'Electrical PAT Bench • Check Plug', price: '£12.00' },
+      { match: ['laptop', 'cell phone', 'phone', 'tablet', 'camera', 'tv', 'monitor', 'console', 'speaker', 'electronic'], route: 'PAT / ONLINE TRIAGE', routeClass: 'route-online', bin: 'Electrical / Manager Cage', price: '£25.00+' },
+      { match: ['keyboard', 'mouse', 'remote', 'controller'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Tech Accessories Bin • Red Tag', price: '£3.50' },
+
+      // Books, Media, Toys & Furniture
       { match: ['book', 'hardback', 'paperback', 'novel'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Bookcase • Scan ISBN if visible', price: '£2.00' },
-      { match: ['mug', 'cup', 'plate', 'bowl', 'vase', 'ceramic', 'glass', 'teapot'], route: 'CHECK BASE STAMP', routeClass: 'route-floor', bin: 'Bric-a-Brac • Tap eBay Scan', price: '£2.50' },
-      { match: ['toy', 'plush', 'teddy', 'doll', 'lego', 'game', 'puzzle'], route: 'CHECK CE LABEL', routeClass: 'route-floor', bin: 'Toys & Games • Check Parts', price: '£3.00' },
+      { match: ['teddy bear', 'toy', 'plush', 'doll', 'lego', 'game', 'puzzle', 'sports ball', 'frisbee', 'kite', 'skateboard', 'tennis racket', 'baseball bat'], route: 'CHECK CE LABEL', routeClass: 'route-floor', bin: 'Toys & Sports • Check Parts & CE', price: '£3.50' },
       { match: ['vinyl', 'record', 'cd', 'dvd', 'blu-ray'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Media Rack • Red Tag', price: '£2.00' },
-      { match: ['laptop', 'phone', 'tablet', 'camera', 'console', 'speaker', 'electronic'], route: 'PAT / ONLINE TRIAGE', routeClass: 'route-online', bin: 'Electrical / Manager Cage', price: '£25.00+' },
+      { match: ['chair', 'couch', 'bed', 'dining table', 'bench'], route: 'FIRE LABEL CHECK', routeClass: 'route-online', bin: 'Furniture Floor • Must Have Fire Tag', price: '£20.00+' },
       { match: ['rag', 'damaged', 'stained', 'torn'], route: 'RAG / RECYCLING', routeClass: 'route-rag', bin: 'Textile Recycling Sack', price: '£0.40/kg' }
     ];
+
+    // Ignore background items when scanning handheld donations
+    const IGNORED_COCO_CLASSES = new Set(['person', 'dining table', 'wall', 'floor']);
 
     const DATASET_LABELS = [
       'coat_jacket', 'jumper_hoodie', 'shirt_top', 'dress_skirt',
@@ -387,6 +411,8 @@
       { keyword: 'DR MARTENS', tier: 'Premium', route: 'ONLINE / EBAY TRIAGE', routeClass: 'route-online', bin: 'Online Footwear Cage', price: '£35.00+' },
       { keyword: 'NORTH FACE', tier: 'Premium', route: 'ONLINE / EBAY TRIAGE', routeClass: 'route-online', bin: 'Online Triage Cage', price: '£30.00+' },
       { keyword: 'LE CREUSET', tier: 'Premium', route: 'ONLINE / EBAY TRIAGE', routeClass: 'route-online', bin: 'Online Homeware Cage', price: '£28.00+' },
+      { keyword: 'ROYAL DOULTON', tier: 'Premium', route: 'ONLINE / EBAY TRIAGE', routeClass: 'route-online', bin: 'Online Collectables Cage', price: '£22.00+' },
+      { keyword: 'WEDGWOOD', tier: 'Premium', route: 'ONLINE / EBAY TRIAGE', routeClass: 'route-online', bin: 'Online Collectables Cage', price: '£20.00+' },
       { keyword: 'DENBY', tier: 'Premium', route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Display Cabinet • Gold Tag', price: '£6.50' },
       { keyword: 'JOULES', tier: 'High Street', route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Featured Rail • Blue Tag', price: '£8.50' },
       { keyword: 'NEXT', tier: 'High Street', route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Main Rail • Green Tag', price: '£4.50' },
@@ -453,8 +479,8 @@
         renderLoop();
         startBarcodeLoop();
 
-        // Automatically start the pre-configured Roboflow worker on launch
-        await startRoboflowWorker();
+        // Start both Roboflow Clothing Detector AND 80-Class Household Detector
+        await startDualVisionEngines();
       } catch (err) {
         statusEl.textContent = 'Camera error: ' + err.message + '. Check HTTPS & camera permissions.';
       }
@@ -478,11 +504,11 @@
           ctx.drawImage(video, 0, 0, canvasL.width, canvasL.height);
 
           latestDetections.forEach(det => {
-            ctx.strokeStyle = '#a855f7';
+            ctx.strokeStyle = det.color || '#a855f7';
             ctx.lineWidth = 4;
             ctx.strokeRect(det.x, det.y, det.w, det.h);
 
-            ctx.fillStyle = 'rgba(124, 58, 237, 0.92)';
+            ctx.fillStyle = det.bg || 'rgba(124, 58, 237, 0.92)';
             ctx.fillRect(det.x, Math.max(0, det.y - 26), Math.max(150, det.label.length * 10), 26);
             ctx.fillStyle = '#fff';
             ctx.font = 'bold 15px system-ui';
@@ -493,99 +519,154 @@
       requestAnimationFrame(renderLoop);
     }
 
-    // 1. Auto-Start Pre-Configured Roboflow InferenceJS WebWorker
-    async function startRoboflowWorker() {
-      const { modelId, publishableKey, confidenceThreshold } = ROBOFLOW_CONFIG;
-
-      if (!publishableKey || publishableKey === "YOUR_ROBOFLOW_PUBLISHABLE_KEY") {
-        updateHUD({
-          route: 'KEY MISSING', routeClass: 'route-online', source: 'CONFIG',
-          title: 'Add your Roboflow Publishable Key in index.html',
-          bin: 'Barcode & Read Tag OCR still active', price: '£0.00'
-        });
-        return;
-      }
-
-      if (typeof inferencejs === 'undefined') {
-        updateHUD({
-          route: 'OFFLINE MODE', routeClass: 'route-online', source: 'NETWORK',
-          title: 'Offline — Barcode & OCR active', bin: 'Connect Wi-Fi to load vision model', price: '£0.00'
-        });
-        return;
-      }
-
+    // 1. Initialize Both Vision Engines (Roboflow Clothing + COCO-SSD Household)
+    async function startDualVisionEngines() {
       updateHUD({
-        route: 'LOADING AI', routeClass: 'route-ready', source: 'ROBOFLOW WORKER',
-        title: 'Initializing clothing & object detector...', bin: 'Please wait ~5 seconds', price: '...'
+        route: 'LOADING AI', routeClass: 'route-ready', source: 'DUAL AI',
+        title: 'Loading clothing & household detectors...', bin: 'Please wait ~5 seconds', price: '...'
       });
 
-      try {
-        if (!inferEngine) inferEngine = new inferencejs.InferenceEngine();
-        rfWorkerId = await inferEngine.startWorkerByModelId(modelId, publishableKey, [
-          { scoreThreshold: confidenceThreshold, iouThreshold: 0.5, maxNumBoxes: 5 }
-        ]);
+      const loaders = [];
 
+      // Engine A: TensorFlow.js COCO-SSD (80 Everyday Household & General Classes)
+      if (typeof cocoSsd !== 'undefined') {
+        loaders.push(
+          cocoSsd.load({ base: 'lite_mobilenet_v2' })
+            .then(model => { cocoModel = model; })
+            .catch(() => {})
+        );
+      }
+
+      // Engine B: Roboflow Clothing Detector
+      const { modelId, publishableKey, confidenceThreshold } = ROBOFLOW_CONFIG;
+      if (typeof inferencejs !== 'undefined' && publishableKey && publishableKey !== "YOUR_ROBOFLOW_PUBLISHABLE_KEY") {
+        loaders.push((async () => {
+          try {
+            if (!inferEngine) inferEngine = new inferencejs.InferenceEngine();
+            rfWorkerId = await inferEngine.startWorkerByModelId(modelId, publishableKey, [
+              { scoreThreshold: confidenceThreshold, iouThreshold: 0.5, maxNumBoxes: 5 }
+            ]);
+          } catch (e) {
+            rfWorkerId = null;
+          }
+        })());
+      }
+
+      await Promise.all(loaders);
+
+      const activeSources = [];
+      if (rfWorkerId !== null) activeSources.push('CLOTHING AI');
+      if (cocoModel !== null) activeSources.push('HOUSEHOLD AI');
+
+      if (activeSources.length > 0) {
         updateHUD({
-          route: 'SCANNING', routeClass: 'route-floor', source: 'ROBOFLOW LIVE',
-          title: 'Hold donation inside center scan zone', bin: 'AI Vision + eBay Visual Scan Ready', price: '£0.00'
+          route: 'SCANNING', routeClass: 'route-floor', source: activeSources.join(' + '),
+          title: 'Hold clothes or household item in scan zone', bin: 'Dual Vision + eBay Visual Scan Ready', price: '£0.00'
         });
-        speak('Scanner ready.');
-        startRoboflowLoop();
-      } catch (err) {
+        speak('Dual scanner ready.');
+        startDualVisionLoop();
+      } else {
         updateHUD({
-          route: 'MODEL ERROR', routeClass: 'route-rag', source: 'ROBOFLOW',
-          title: 'Could not load Roboflow model',
-          bin: (err && err.message) ? err.message : 'Check modelId & publishableKey',
-          price: '£0.00'
+          route: 'BARCODE / OCR', routeClass: 'route-online', source: 'OFFLINE',
+          title: 'Vision models unavailable offline', bin: 'Barcode scanner & Read Tag OCR active', price: '£0.00'
         });
       }
     }
 
-    function startRoboflowLoop() {
+    function startDualVisionLoop() {
       setInterval(async () => {
-        if (!aiEnabled || rfWorkerId === null || rfBusy || ocrBusy || ebayBusy || video.readyState !== video.HAVE_ENOUGH_DATA) return;
+        if (!aiEnabled || (rfWorkerId === null && cocoModel === null) || visionBusy || ocrBusy || ebayBusy || video.readyState !== video.HAVE_ENOUGH_DATA) return;
         if (Date.now() - lastDetectionTime < 4500 && (lastDetectionKey.startsWith('ISBN_') || lastDetectionKey === 'EBAY_SCAN')) return;
 
-        rfBusy = true;
+        visionBusy = true;
         try {
           const roiInfo = captureCenterROI();
           if (!roiInfo) return;
+          const scale = roiInfo.cropSize / 416;
 
-          const bitmap = await createImageBitmap(roiCanvas);
-          const predictions = await inferEngine.infer(rfWorkerId, bitmap);
-          if (bitmap.close) bitmap.close();
+          let rfPreds = [];
+          let cocoPreds = [];
 
-          if (predictions && predictions.length > 0) {
-            predictions.sort((a, b) => (b.confidence || 0) - (a.confidence || 0));
-            const top = predictions[0];
-            const scale = roiInfo.cropSize / 416;
+          // Run Roboflow clothing detector if active
+          if (rfWorkerId !== null) {
+            try {
+              const bitmap = await createImageBitmap(roiCanvas);
+              rfPreds = await inferEngine.infer(rfWorkerId, bitmap) || [];
+              if (bitmap.close) bitmap.close();
+            } catch (e) {}
+          }
 
-            latestDetections = predictions.map(p => {
+          // Run COCO-SSD household detector if active
+          if (cocoModel !== null) {
+            try {
+              const rawCoco = await cocoModel.detect(roiCanvas, 5, 0.45) || [];
+              cocoPreds = rawCoco.filter(p => !IGNORED_COCO_CLASSES.has(p.class.toLowerCase()));
+            } catch (e) {}
+          }
+
+          const boxes = [];
+          let bestCandidate = null;
+
+          // Priority 1: Specific clothing match from Roboflow
+          if (rfPreds.length > 0) {
+            rfPreds.sort((a, b) => (b.confidence || 0) - (a.confidence || 0));
+            const top = rfPreds[0];
+            bestCandidate = { class: top.class, score: top.confidence, engine: 'CLOTHING AI' };
+
+            rfPreds.forEach(p => {
               const bx = p.bbox.x - p.bbox.width / 2;
               const by = p.bbox.y - p.bbox.height / 2;
-              return {
+              boxes.push({
                 x: roiInfo.sx + bx * scale,
                 y: roiInfo.sy + by * scale,
                 w: p.bbox.width * scale,
                 h: p.bbox.height * scale,
+                color: '#a855f7',
+                bg: 'rgba(124, 58, 237, 0.92)',
                 label: `${p.class.toUpperCase()} ${Math.round(p.confidence * 100)}%`
-              };
+              });
             });
+          }
 
-            candidateBuffer.push(top.class);
+          // Priority 2: Household / everyday object match from COCO-SSD
+          if (cocoPreds.length > 0) {
+            cocoPreds.sort((a, b) => (b.score || 0) - (a.score || 0));
+            if (!bestCandidate) {
+              const top = cocoPreds[0];
+              bestCandidate = { class: top.class, score: top.score, engine: 'HOUSEHOLD AI' };
+            }
+
+            cocoPreds.forEach(p => {
+              const [bx, by, bw, bh] = p.bbox;
+              boxes.push({
+                x: roiInfo.sx + bx * scale,
+                y: roiInfo.sy + by * scale,
+                w: bw * scale,
+                h: bh * scale,
+                color: '#0ea5e9',
+                bg: 'rgba(2, 132, 199, 0.92)',
+                label: `${p.class.toUpperCase()} ${Math.round(p.score * 100)}%`
+              });
+            });
+          }
+
+          latestDetections = boxes;
+
+          if (bestCandidate) {
+            candidateBuffer.push(bestCandidate.class);
             if (candidateBuffer.length > 3) candidateBuffer.shift();
-            const hits = candidateBuffer.filter(c => c === top.class).length;
+            const hits = candidateBuffer.filter(c => c === bestCandidate.class).length;
             setReticleState(hits >= 2 ? 'detected' : 'locking');
 
             if (hits >= 2) {
               const now = Date.now();
-              if (top.class !== lastDetectionKey || now - lastDetectionTime > 4500) {
-                lastDetectionKey = top.class;
+              if (bestCandidate.class !== lastDetectionKey || now - lastDetectionTime > 4500) {
+                lastDetectionKey = bestCandidate.class;
                 lastDetectionTime = now;
-                const mapped = mapDetectedClassToCharityRule(top.class);
+                const mapped = mapDetectedClassToCharityRule(bestCandidate.class);
                 updateHUD({
                   ...mapped,
-                  source: `AI MATCH (${Math.round(top.confidence * 100)}%)`,
+                  source: `${bestCandidate.engine} (${Math.round(bestCandidate.score * 100)}%)`,
                   speech: `${mapped.title}. ${mapped.price}.`
                 });
               }
@@ -600,7 +681,7 @@
           }
         } catch (e) {
         } finally {
-          rfBusy = false;
+          visionBusy = false;
         }
       }, 260);
     }
