@@ -7,8 +7,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#0f172a" />
-  <title>CharitySort AR v7 — Dual Vision (Clothing + 80 Household Items) &amp; eBay Visual Search</title>
-  <!-- Roboflow InferenceJS + TensorFlow.js COCO-SSD (80 Household Objects) + Tesseract OCR -->
+  <title>CharitySort AR v8 — High-Accuracy Dual Vision + Diagnostics &amp; eBay Visual Search</title>
+  <!-- Roboflow InferenceJS + TensorFlow.js COCO-SSD (Full MobileNetV2) + Tesseract OCR -->
   <script src="https://cdn.jsdelivr.net/npm/inferencejs@1.3.0/dist/inference.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
@@ -35,11 +35,11 @@
     .reticle {
       position: absolute;
       top: 39%; left: 50%;
-      width: 230px; height: 230px;
+      width: 240px; height: 240px;
       transform: translate(-50%, -50%);
-      border: 2px dashed rgba(56, 189, 248, 0.8);
+      border: 2px dashed rgba(56, 189, 248, 0.85);
       border-radius: 20px;
-      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.3);
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.25);
       pointer-events: none;
       transition: all 0.16s ease;
     }
@@ -60,7 +60,7 @@
     .reticle.locking { border: 3px solid #facc15; }
     .reticle.detected {
       border: 3px solid #22c55e;
-      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.3), 0 0 24px rgba(34, 197, 94, 0.65);
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.25), 0 0 24px rgba(34, 197, 94, 0.65);
       transform: translate(-50%, -50%) scale(1.03);
     }
 
@@ -71,7 +71,7 @@
       left: 50%;
       transform: translateX(-50%);
       width: 92%;
-      max-width: 390px;
+      max-width: 395px;
       background: rgba(15, 23, 42, 0.94);
       border-left: 6px solid #8b5cf6;
       border-radius: 14px;
@@ -81,21 +81,22 @@
       pointer-events: auto;
       z-index: 30;
     }
-    .badge-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+    .badge-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; gap: 6px; }
     .badge-route {
       font-size: 11px;
       font-weight: 800;
       text-transform: uppercase;
-      letter-spacing: 0.08em;
+      letter-spacing: 0.06em;
       padding: 2px 8px;
       border-radius: 5px;
+      white-space: nowrap;
     }
     .route-ready { background: #7c3aed; color: #fff; }
     .route-floor { background: #16a34a; color: #fff; }
     .route-online { background: #d97706; color: #fff; }
     .route-rag { background: #dc2626; color: #fff; }
 
-    .badge-source { font-size: 10px; color: #94a3b8; font-weight: 700; text-transform: uppercase; }
+    .badge-source { font-size: 10px; color: #94a3b8; font-weight: 700; text-transform: uppercase; text-align: right; }
     .badge-title { font-size: 15px; font-weight: 700; line-height: 1.25; margin-bottom: 4px; color: #f8fafc; }
     .badge-meta { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #cbd5e1; }
     .badge-price { font-size: 19px; font-weight: 800; color: #4ade80; }
@@ -220,7 +221,7 @@
   <!-- Launch Overlay -->
   <div id="start-overlay">
     <h1>CharitySort AR</h1>
-    <p>Dual-model AI donation scanner combining Roboflow clothing vision, 80-class household object detection, live eBay UK visual search, ISBN lookup, and brand OCR.</p>
+    <p>High-accuracy dual AI donation scanner combining Roboflow clothing vision, full MobileNetV2 household object detection, live eBay UK visual search, ISBN lookup, and brand OCR.</p>
     <button id="start-btn" onclick="initApp()">Start Sorting Scanner</button>
     <div id="model-status">Ready to initialize rear camera &amp; dual AI models...</div>
   </div>
@@ -321,7 +322,7 @@
     const ROBOFLOW_CONFIG = {
       modelId: "giangproject/clothing-detection-p8vmn/3",
       publishableKey: "rf_EjWwHtbu9BQaXkIpj3WGUOWn4l32",
-      confidenceThreshold: 0.42
+      confidenceThreshold: 0.35
     };
 
     // =========================================================================
@@ -345,9 +346,10 @@
     let ocrBusy = false;
     let ebayBusy = false;
 
-    // Dual Vision Engine State (Roboflow Clothing + COCO-SSD Household)
+    // Dual Vision Engine State (Roboflow Clothing + Full MobileNetV2 COCO-SSD)
     let inferEngine = null;
     let rfWorkerId = null;
+    let rfErrorMsg = '';
     let cocoModel = null;
     let visionBusy = false;
     let latestDetections = [];
@@ -395,8 +397,10 @@
       { match: ['rag', 'damaged', 'stained', 'torn'], route: 'RAG / RECYCLING', routeClass: 'route-rag', bin: 'Textile Recycling Sack', price: '£0.40/kg' }
     ];
 
-    // Ignore background items when scanning handheld donations
-    const IGNORED_COCO_CLASSES = new Set(['person', 'dining table', 'wall', 'floor']);
+    // Filter out background clutter & common COCO misclassifications on small items
+    const IGNORED_COCO_CLASSES = new Set([
+      'person', 'dining table', 'wall', 'floor', 'sink', 'toilet', 'toothbrush', 'hot dog', 'banana'
+    ]);
 
     const DATASET_LABELS = [
       'coat_jacket', 'jumper_hoodie', 'shirt_top', 'dress_skirt',
@@ -479,18 +483,18 @@
         renderLoop();
         startBarcodeLoop();
 
-        // Start both Roboflow Clothing Detector AND 80-Class Household Detector
         await startDualVisionEngines();
       } catch (err) {
         statusEl.textContent = 'Camera error: ' + err.message + '. Check HTTPS & camera permissions.';
       }
     }
 
+    // Wider 75% center crop gives full context for coats, jumpers, and appliances
     function captureCenterROI() {
       const vw = video.videoWidth;
       const vh = video.videoHeight;
       if (!vw || !vh) return null;
-      const cropSize = Math.round(Math.min(vw, vh) * 0.54);
+      const cropSize = Math.round(Math.min(vw, vh) * 0.75);
       const sx = Math.round((vw - cropSize) / 2);
       const sy = Math.round((vh - cropSize) / 2);
       roiCtx.drawImage(video, sx, sy, cropSize, cropSize, 0, 0, 416, 416);
@@ -519,25 +523,25 @@
       requestAnimationFrame(renderLoop);
     }
 
-    // 1. Initialize Both Vision Engines (Roboflow Clothing + COCO-SSD Household)
+    // 1. Initialize Both Vision Engines with Live Diagnostics
     async function startDualVisionEngines() {
       updateHUD({
         route: 'LOADING AI', routeClass: 'route-ready', source: 'DUAL AI',
-        title: 'Loading clothing & household detectors...', bin: 'Please wait ~5 seconds', price: '...'
+        title: 'Loading full MobileNetV2 & clothing models...', bin: 'Please wait ~6 seconds', price: '...'
       });
 
       const loaders = [];
 
-      // Engine A: TensorFlow.js COCO-SSD (80 Everyday Household & General Classes)
+      // Engine A: Full MobileNetV2 COCO-SSD (Much higher accuracy than lite_mobilenet_v2)
       if (typeof cocoSsd !== 'undefined') {
         loaders.push(
-          cocoSsd.load({ base: 'lite_mobilenet_v2' })
+          cocoSsd.load({ base: 'mobilenet_v2' })
             .then(model => { cocoModel = model; })
             .catch(() => {})
         );
       }
 
-      // Engine B: Roboflow Clothing Detector
+      // Engine B: Roboflow Clothing Detector with explicit error capture
       const { modelId, publishableKey, confidenceThreshold } = ROBOFLOW_CONFIG;
       if (typeof inferencejs !== 'undefined' && publishableKey && publishableKey !== "YOUR_ROBOFLOW_PUBLISHABLE_KEY") {
         loaders.push((async () => {
@@ -548,22 +552,29 @@
             ]);
           } catch (e) {
             rfWorkerId = null;
+            rfErrorMsg = (e && e.message) ? e.message : 'Roboflow model rejected';
           }
         })());
+      } else {
+        rfErrorMsg = 'InferenceJS offline';
       }
 
       await Promise.all(loaders);
 
       const activeSources = [];
-      if (rfWorkerId !== null) activeSources.push('CLOTHING AI');
-      if (cocoModel !== null) activeSources.push('HOUSEHOLD AI');
+      if (rfWorkerId !== null) activeSources.push('CLOTHING OK');
+      else activeSources.push('CLOTHING OFF');
 
-      if (activeSources.length > 0) {
+      if (cocoModel !== null) activeSources.push('HOUSEHOLD OK');
+
+      if (rfWorkerId !== null || cocoModel !== null) {
         updateHUD({
-          route: 'SCANNING', routeClass: 'route-floor', source: activeSources.join(' + '),
-          title: 'Hold clothes or household item in scan zone', bin: 'Dual Vision + eBay Visual Scan Ready', price: '£0.00'
+          route: 'SCANNING', routeClass: 'route-floor', source: activeSources.join(' • '),
+          title: 'Hold item steady or tap eBay Scan',
+          bin: rfWorkerId === null ? `Clothing note: ${rfErrorMsg} (Use Snap or eBay Scan)` : 'Dual Vision + eBay Visual Scan Ready',
+          price: '£0.00'
         });
-        speak('Dual scanner ready.');
+        speak('Scanner ready.');
         startDualVisionLoop();
       } else {
         updateHUD({
@@ -596,10 +607,10 @@
             } catch (e) {}
           }
 
-          // Run COCO-SSD household detector if active
+          // Run COCO-SSD household detector with 0.60 confidence threshold to prevent false guesses
           if (cocoModel !== null) {
             try {
-              const rawCoco = await cocoModel.detect(roiCanvas, 5, 0.45) || [];
+              const rawCoco = await cocoModel.detect(roiCanvas, 5, 0.60) || [];
               cocoPreds = rawCoco.filter(p => !IGNORED_COCO_CLASSES.has(p.class.toLowerCase()));
             } catch (e) {}
           }
@@ -683,7 +694,7 @@
         } finally {
           visionBusy = false;
         }
-      }, 260);
+      }, 280);
     }
 
     // 2. Live eBay UK Visual Search via Cloudflare Worker Proxy (Keeps Cert ID Secret)
