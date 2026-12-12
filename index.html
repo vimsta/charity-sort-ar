@@ -402,7 +402,7 @@
         return {
           route: found.route,
           routeClass: found.routeClass,
-          title: clean.replace(/\w/g, c => c.toUpperCase()),
+          title: clean.replace(/\b\w/g, c => c.toUpperCase()),
           searchTerm: clean,
           bin: found.bin,
           price: found.price
@@ -411,7 +411,7 @@
       return {
         route: 'SHOP FLOOR',
         routeClass: 'route-floor',
-        title: clean.replace(/\w/g, c => c.toUpperCase()),
+        title: clean.replace(/\b\w/g, c => c.toUpperCase()),
         searchTerm: clean,
         bin: 'General Triage • Check Condition',
         price: '£3.50'
@@ -915,8 +915,7 @@
 
     function exportCSV() {
       const rows = [['Time', 'Item', 'Route', 'Bin/Tag', 'Estimated Price'], ...scannedLog.map(r => [r.time, `"${r.title}"`, r.route, `"${r.bin}"`, r.price])];
-      const csv = rows.map(e => e.join(',')).join('
-');
+      const csv = rows.map(e => e.join(',')).join('\n');
       const blob = new Blob([csv], { type: 'text/csv' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
