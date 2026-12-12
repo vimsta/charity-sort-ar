@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#0f172a" />
-  <title>CharitySort AR v11 — Dual eBay UK &amp; Vinted UK Average Pricing</title>
+  <title>CharitySort AR v12 — Media Cover, Barcode, Dual eBay UK &amp; Vinted UK Scanner</title>
   <!-- Roboflow InferenceJS + TensorFlow.js COCO-SSD (Full MobileNetV2) + Tesseract OCR -->
   <script src="https://cdn.jsdelivr.net/npm/inferencejs@1.3.0/dist/inference.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
@@ -67,21 +67,21 @@
     /* Floating AR HUD Badge */
     .hud-badge {
       position: absolute;
-      bottom: 4.5%;
+      bottom: 4%;
       left: 50%;
       transform: translateX(-50%);
-      width: 93%;
-      max-width: 420px;
+      width: 94%;
+      max-width: 430px;
       background: rgba(15, 23, 42, 0.95);
       border-left: 6px solid #8b5cf6;
       border-radius: 14px;
-      padding: 11px 13px;
+      padding: 10px 12px;
       backdrop-filter: blur(8px);
       box-shadow: 0 10px 28px rgba(0, 0, 0, 0.8);
       pointer-events: auto;
       z-index: 30;
     }
-    .badge-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; gap: 5px; }
+    .badge-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; gap: 5px; }
     .badge-route {
       font-size: 10.5px;
       font-weight: 800;
@@ -126,11 +126,11 @@
     .badge-source { font-size: 9.5px; color: #94a3b8; font-weight: 700; text-transform: uppercase; text-align: right; }
 
     .badge-title {
-      font-size: 14.5px;
+      font-size: 14px;
       font-weight: 700;
       line-height: 1.25;
       color: #f8fafc;
-      margin-bottom: 7px;
+      margin-bottom: 6px;
     }
 
     /* Side-by-Side eBay UK & Vinted UK Price Boxes */
@@ -177,24 +177,26 @@
     /* Action Rows inside HUD */
     .hud-actions {
       display: flex;
-      gap: 5px;
-      margin-top: 8px;
-      padding-top: 8px;
+      gap: 4px;
+      margin-top: 7px;
+      padding-top: 7px;
       border-top: 1px solid rgba(148, 163, 184, 0.22);
     }
     .hud-btn {
       flex: 1;
       border: none;
       border-radius: 8px;
-      padding: 8px 4px;
-      font-size: 11px;
+      padding: 8px 3px;
+      font-size: 10.5px;
       font-weight: 700;
       color: #fff;
       cursor: pointer;
       text-align: center;
+      white-space: nowrap;
     }
+    .btn-cover { background: #7c3aed; }
     .btn-ebay-api { background: #2563eb; }
-    .btn-snap { background: #9333ea; }
+    .btn-snap { background: #475569; }
     .btn-ebay { background: #0369a1; }
     .btn-vinted { background: #0d9488; }
 
@@ -294,7 +296,7 @@
   <!-- Launch Overlay -->
   <div id="start-overlay">
     <h1>CharitySort AR</h1>
-    <p>Real-time donation scanner with simultaneous eBay UK &amp; Vinted UK average pricing, DVD/Game/Book barcode title lookup, dual AI vision, and brand OCR.</p>
+    <p>Real-time donation scanner with Book/DVD/Vinyl/CD Cover Recognition, barcode lookup, simultaneous eBay UK &amp; Vinted UK average pricing, dual AI vision, and brand OCR.</p>
     <button id="start-btn" onclick="initApp()">Start Sorting Scanner</button>
     <div id="model-status">Ready to initialize rear camera, AI models &amp; dual marketplace proxy...</div>
   </div>
@@ -345,9 +347,10 @@
           <span id="bin-left">Hold item inside center scan zone</span>
         </div>
         <div class="hud-actions">
-          <button class="hud-btn btn-ebay-api" onclick="visualSearchEbay()">Market Scan</button>
+          <button class="hud-btn btn-cover" onclick="scanMediaCover()">Scan Cover</button>
+          <button class="hud-btn btn-ebay-api" onclick="visualSearchEbay('all')">Item Scan</button>
           <button class="hud-btn btn-snap" onclick="openDrawer('snap-drawer')">Snap (<span id="snap-count">0</span>)</button>
-          <button class="hud-btn btn-ebay" onclick="openComp('ebay')">eBay Sold</button>
+          <button class="hud-btn btn-ebay" onclick="openComp('ebay')">eBay</button>
           <button class="hud-btn btn-vinted" onclick="openComp('vinted')">Vinted</button>
         </div>
       </div>
@@ -382,9 +385,10 @@
           <span id="bin-right">Hold item inside center scan zone</span>
         </div>
         <div class="hud-actions">
-          <button class="hud-btn btn-ebay-api" onclick="visualSearchEbay()">Market Scan</button>
+          <button class="hud-btn btn-cover" onclick="scanMediaCover()">Scan Cover</button>
+          <button class="hud-btn btn-ebay-api" onclick="visualSearchEbay('all')">Item Scan</button>
           <button class="hud-btn btn-snap" onclick="openDrawer('snap-drawer')">Snap</button>
-          <button class="hud-btn btn-ebay" onclick="openComp('ebay')">eBay Sold</button>
+          <button class="hud-btn btn-ebay" onclick="openComp('ebay')">eBay</button>
           <button class="hud-btn btn-vinted" onclick="openComp('vinted')">Vinted</button>
         </div>
       </div>
@@ -429,7 +433,7 @@
     };
 
     // =========================================================================
-    // 2. PRE-CONFIGURED CLOUDFLARE WORKER URL (eBay UK + Vinted UK Proxy)
+    // 2. PRE-CONFIGURED CLOUDFLARE WORKER URL (eBay UK + Vinted UK + Discogs)
     // =========================================================================
     const EBAY_WORKER_URL = "https://ebay-visual-proxy.vimsta1.workers.dev";
 
@@ -476,20 +480,20 @@
       { match: ['jeans', 'trousers', 'pants', 'shorts', 'denim'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Trousers Rack • Green Tag', price: '£5.00' },
       { match: ['shoe', 'boot', 'sneaker', 'trainer', 'sandal', 'footwear', 'heel'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Footwear Rack • Check Soles', price: '£6.50' },
       { match: ['suitcase', 'luggage'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Large Bags • Check Zips/Wheels', price: '£10.00' },
-      { match: ['bag', 'handbag', 'purse', 'backpack', 'rucksack', 'wallet'], route: 'CHECK BRAND TAG', routeClass: 'route-online', bin: 'Accessories • Tap Market Scan or Read Tag', price: '£6.50' },
+      { match: ['bag', 'handbag', 'purse', 'backpack', 'rucksack', 'wallet'], route: 'CHECK BRAND TAG', routeClass: 'route-online', bin: 'Accessories • Tap Item Scan or Read Tag', price: '£6.50' },
       { match: ['umbrella'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Umbrella Stand • Check Ribs', price: '£3.00' },
       { match: ['hat', 'cap', 'beanie', 'scarf', 'tie', 'belt', 'glasses', 'sunglasses'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Accessories Stand • Red Tag', price: '£2.50' },
       { match: ['mug', 'cup', 'wine glass', 'glass', 'teapot', 'pitcher'], route: 'CHECK BASE STAMP', routeClass: 'route-floor', bin: 'Bric-a-Brac • Check Chips & Stamp', price: '£2.50' },
-      { match: ['plate', 'bowl', 'vase', 'ceramic', 'pot', 'potted plant'], route: 'CHECK BASE STAMP', routeClass: 'route-floor', bin: 'Bric-a-Brac • Tap Market Scan', price: '£3.50' },
+      { match: ['plate', 'bowl', 'vase', 'ceramic', 'pot', 'potted plant'], route: 'CHECK BASE STAMP', routeClass: 'route-floor', bin: 'Bric-a-Brac • Tap Item Scan', price: '£3.50' },
       { match: ['fork', 'knife', 'spoon', 'cutlery', 'scissors'], route: 'SAFETY CHECK', routeClass: 'route-online', bin: 'Blades / Sharp Box • Age-Restricted', price: '£2.00' },
       { match: ['bottle', 'thermos', 'flask'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Kitchen Shelf • Check Seal', price: '£2.50' },
       { match: ['clock', 'mirror', 'lamp', 'frame'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Homeware Shelf • Check Battery/Plug', price: '£5.00' },
       { match: ['microwave', 'toaster', 'oven', 'kettle', 'blender', 'coffee', 'hair drier'], route: 'PAT TEST REQUIRED', routeClass: 'route-online', bin: 'Electrical PAT Bench • Check Plug', price: '£12.00' },
       { match: ['laptop', 'cell phone', 'phone', 'tablet', 'camera', 'tv', 'monitor', 'console', 'speaker', 'electronic'], route: 'PAT / ONLINE TRIAGE', routeClass: 'route-online', bin: 'Electrical / Manager Cage', price: '£25.00+' },
       { match: ['keyboard', 'mouse', 'remote', 'controller'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Tech Accessories Bin • Red Tag', price: '£3.50' },
-      { match: ['book', 'hardback', 'paperback', 'novel'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Bookcase • Scan ISBN if visible', price: '£2.00' },
+      { match: ['book', 'hardback', 'paperback', 'novel'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Bookcase • Tap Scan Cover or ISBN', price: '£2.00' },
       { match: ['teddy bear', 'toy', 'plush', 'doll', 'lego', 'game', 'puzzle', 'sports ball', 'frisbee', 'kite', 'skateboard', 'tennis racket', 'baseball bat'], route: 'CHECK CE LABEL', routeClass: 'route-floor', bin: 'Toys & Sports • Check Parts & CE', price: '£3.50' },
-      { match: ['vinyl', 'record', 'cd', 'dvd', 'blu-ray'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Media Rack • Red Tag', price: '£2.00' },
+      { match: ['vinyl', 'record', 'cd', 'dvd', 'blu-ray'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Media Rack • Tap Scan Cover', price: '£2.00' },
       { match: ['chair', 'couch', 'bed', 'dining table', 'bench'], route: 'FIRE LABEL CHECK', routeClass: 'route-online', bin: 'Furniture Floor • Must Have Fire Tag', price: '£20.00+' },
       { match: ['rag', 'damaged', 'stained', 'torn'], route: 'RAG / RECYCLING', routeClass: 'route-rag', bin: 'Textile Recycling Sack', price: '£0.40/kg' }
     ];
@@ -548,7 +552,6 @@
 
       if (prices.length === 0) return { avg: 0, min: 0, max: 0, count: 0 };
 
-      // Drop single lowest & highest outlier when 4+ listings exist
       const trimmed = prices.length >= 4 ? prices.slice(1, -1) : prices;
       const sum = trimmed.reduce((acc, v) => acc + v, 0);
       return {
@@ -655,7 +658,7 @@
           ebayPrice: found.price,
           ebaySub: 'Shelf Matrix',
           vintedPrice: '—',
-          vintedSub: 'Tap Market Scan'
+          vintedSub: 'Tap Item Scan'
         };
       }
       return {
@@ -667,7 +670,7 @@
         ebayPrice: '£3.50',
         ebaySub: 'Shelf Matrix',
         vintedPrice: '—',
-        vintedSub: 'Tap Market Scan'
+        vintedSub: 'Tap Item Scan'
       };
     }
 
@@ -792,9 +795,9 @@
       if (rfWorkerId !== null || cocoModel !== null) {
         updateHUD({
           route: 'SCANNING', routeClass: 'route-floor', source: activeSources.join(' • '),
-          title: 'Hold barcode or item inside scan zone',
+          title: 'Hold barcode, cover, or item in scan zone',
           ebayPrice: '£0.00', ebaySub: 'Ready', vintedPrice: '—', vintedSub: 'Auto on scan',
-          bin: rfWorkerId === null ? `Clothing note: ${rfErrorMsg} (Use Market Scan)` : 'Barcode, Dual Vision, eBay & Vinted Ready'
+          bin: rfWorkerId === null ? `Clothing note: ${rfErrorMsg} (Use Scan Cover / Item Scan)` : 'Barcode, Cover Match, eBay & Vinted Ready'
         });
         speak('Scanner ready.');
         startDualVisionLoop();
@@ -811,7 +814,7 @@
     function startDualVisionLoop() {
       setInterval(async () => {
         if (!aiEnabled || (rfWorkerId === null && cocoModel === null) || visionBusy || ocrBusy || ebayBusy || video.readyState !== video.HAVE_ENOUGH_DATA) return;
-        if (Date.now() - lastDetectionTime < 5500 && (lastDetectionKey.startsWith('CODE_') || lastDetectionKey === 'EBAY_SCAN' || lastDetectionKey === 'OCR_SCAN')) return;
+        if (Date.now() - lastDetectionTime < 5500 && (lastDetectionKey.startsWith('CODE_') || lastDetectionKey === 'EBAY_SCAN' || lastDetectionKey === 'COVER_SCAN' || lastDetectionKey === 'OCR_SCAN')) return;
 
         visionBusy = true;
         try {
@@ -917,8 +920,134 @@
       }, 280);
     }
 
-    // 2. Live Visual Search -> Fetches eBay UK Avg + Vinted UK Avg Simultaneously
-    async function visualSearchEbay() {
+    // 2A. Dedicated Media Cover Scanner (Books, DVDs, Vinyl Records, CDs)
+    // Uses Media-Filtered Visual Cover Matching + Cover Title OCR Fallback + Discogs Vinyl/CD Check
+    async function scanMediaCover() {
+      if (ebayBusy || ocrBusy) return;
+      if (!EBAY_WORKER_URL || EBAY_WORKER_URL === "YOUR_CLOUDFLARE_WORKER_URL" || EBAY_WORKER_URL.includes("<your-subdomain>")) {
+        setWorkerBadge('offline', 'API: NO URL');
+        return;
+      }
+
+      ebayBusy = true;
+      lastDetectionKey = 'COVER_SCAN';
+      lastDetectionTime = Date.now();
+      setReticleState('locking');
+      setWorkerBadge('checking', 'COVER SCAN...');
+      updateHUD({
+        route: 'SCANNING COVER', routeClass: 'route-ready', source: 'BOOK / DVD / VINYL / CD',
+        title: 'Matching cover artwork & reading title...',
+        ebayPrice: '...', ebaySub: 'Visual + OCR', vintedPrice: '...', vintedSub: 'Checking Vinted',
+        bin: 'Tilt glossy DVD/CD cases slightly to avoid glare'
+      });
+      speak('Scanning cover.');
+
+      try {
+        captureCenterROI();
+        const base64Image = roiCanvas.toDataURL('image/jpeg', 0.84).split(',')[1];
+
+        // Run Visual Media Cover Match (via Worker) AND Cover Title OCR (via Tesseract) in parallel
+        const visualPromise = fetch(EBAY_WORKER_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ image: base64Image, mode: 'media_cover' })
+        }).then(r => r.json()).catch(() => ({}));
+
+        const ocrPromise = (async () => {
+          if (typeof Tesseract === 'undefined') return '';
+          try {
+            const res = await Tesseract.recognize(roiCanvas, 'eng');
+            const raw = (res.data.text || '')
+              .replace(/\b(DVD|BLU-RAY|BLURAY|COMPACT DISC|DIGITAL AUDIO|STEREO|REMASTERED|BESTSELLER|EDITION|VOLUME|VOL|PG|12|15|18|U)\b/gi, ' ')
+              .replace(/[^a-zA-Z0-9\s:'&-]/g, ' ')
+              .replace(/\s+/g, ' ')
+              .trim();
+            // Keep meaningful words (>=2 chars), max 6 words
+            const words = raw.split(' ').filter(w => w.length >= 2).slice(0, 6);
+            return words.join(' ');
+          } catch (e) {
+            return '';
+          }
+        })();
+
+        const [visualData, ocrTitle] = await Promise.all([visualPromise, ocrPromise]);
+
+        let items = visualData.itemSummaries || [];
+        let vintedItems = visualData.vintedItems || [];
+        let discogsInfo = visualData.discogs || null;
+        let matchMethod = 'COVER ART MATCH';
+
+        // If visual cover match found 0 items (e.g., glare or vintage sleeve) but OCR read the cover title, search by OCR text!
+        if (items.length === 0 && ocrTitle && ocrTitle.length >= 4) {
+          matchMethod = 'COVER TITLE OCR';
+          const fallbackRes = await fetch(EBAY_WORKER_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ query: ocrTitle, mode: 'media_cover' })
+          }).then(r => r.json()).catch(() => ({}));
+
+          items = fallbackRes.itemSummaries || [];
+          if (vintedItems.length === 0) vintedItems = fallbackRes.vintedItems || [];
+          if (!discogsInfo) discogsInfo = fallbackRes.discogs || null;
+        }
+
+        if (items.length === 0 && vintedItems.length === 0 && !discogsInfo) {
+          setWorkerBadge('online', 'EBAY LIVE (0 MATCH)');
+          setReticleState('');
+          updateHUD({
+            route: 'NO COVER MATCH', routeClass: 'route-floor', source: 'MEDIA COVER SCAN',
+            title: ocrTitle ? `Read: "${ocrTitle}" (No comps)` : 'Could not match cover art',
+            searchTerm: ocrTitle || '',
+            ebayPrice: '£2.00', ebaySub: 'Standard media price', vintedPrice: '—', vintedSub: '0 comps',
+            bin: 'Tilt case to cut glare or scan rear barcode',
+            speech: 'No cover match found.'
+          });
+          return;
+        }
+
+        const ebayStats = calculateTrimmedAverage(items);
+        const vintedStats = calculateTrimmedAverage(vintedItems);
+        const topTitle = items[0]?.title || discogsInfo?.title || vintedItems[0]?.title || ocrTitle || 'Matched Media Title';
+        const peakAvg = Math.max(ebayStats.avg, vintedStats.avg);
+        const isHighValue = peakAvg >= 10.0;
+
+        setWorkerBadge('online', vintedStats.count > 0 ? 'EBAY + VINTED LIVE' : 'EBAY LIVE');
+        setReticleState('detected');
+        lastDetectionTime = Date.now();
+
+        const discogsTag = discogsInfo ? ` • Discogs: ${discogsInfo.year || ''} ${discogsInfo.format || ''}` : '';
+        const spokenVinted = vintedStats.avg > 0 ? ` Vinted ${vintedStats.avg.toFixed(0)} pounds.` : '';
+        const shortSpokenTitle = topTitle.split(/[-:(]/)[0].trim().split(/\s+/).slice(0, 5).join(' ');
+
+        updateHUD({
+          route: isHighValue ? 'ONLINE TRIAGE' : 'SHOP FLOOR',
+          routeClass: isHighValue ? 'route-online' : 'route-floor',
+          source: matchMethod,
+          title: topTitle,
+          searchTerm: topTitle,
+          ebayPrice: ebayStats.avg > 0 ? `£${ebayStats.avg.toFixed(2)}` : '£2.00',
+          ebaySub: ebayStats.count > 0 ? `${ebayStats.count} comps (£${ebayStats.min.toFixed(0)}–£${ebayStats.max.toFixed(0)})` : 'Shelf estimate',
+          vintedPrice: vintedStats.avg > 0 ? `£${vintedStats.avg.toFixed(2)}` : 'Tap Vinted',
+          vintedSub: vintedStats.count > 0 ? `${vintedStats.count} comps (£${vintedStats.min.toFixed(0)}–£${vintedStats.max.toFixed(0)})` : 'Open Vinted app',
+          bin: (isHighValue ? 'High-Value Media • Online Triage' : 'Standard Media / Book Rack') + discogsTag,
+          speech: `${shortSpokenTitle}. eBay ${ebayStats.avg > 0 ? ebayStats.avg.toFixed(0) + ' pounds' : 'two pounds'}.${spokenVinted}`
+        });
+      } catch (err) {
+        setWorkerBadge('offline', 'API: OFFLINE');
+        setReticleState('');
+        updateHUD({
+          route: 'API ERROR', routeClass: 'route-rag', source: 'WORKER OFFLINE',
+          title: 'Could not reach Cloudflare proxy',
+          ebayPrice: '£0.00', ebaySub: 'Offline', vintedPrice: '—', vintedSub: 'Offline',
+          bin: 'Check Wi-Fi connection'
+        });
+      } finally {
+        ebayBusy = false;
+      }
+    }
+
+    // 2B. General Visual Search -> Fetches eBay UK Avg + Vinted UK Avg Simultaneously
+    async function visualSearchEbay(mode = 'all') {
       if (ebayBusy) return;
       if (!EBAY_WORKER_URL || EBAY_WORKER_URL === "YOUR_CLOUDFLARE_WORKER_URL" || EBAY_WORKER_URL.includes("<your-subdomain>")) {
         setWorkerBadge('offline', 'API: NO URL');
@@ -945,7 +1074,7 @@
         const res = await fetch(EBAY_WORKER_URL, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ image: base64Image })
+          body: JSON.stringify({ image: base64Image, mode })
         });
         const data = await res.json();
 
