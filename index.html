@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#0f172a" />
-  <title>CharitySort AR v12 — Media Cover, Barcode, Dual eBay UK &amp; Vinted UK Scanner</title>
+  <title>CharitySort AR v14 — Media Cover, Barcode &amp; eBay UK Used/New Scanner</title>
   <!-- Roboflow InferenceJS + TensorFlow.js COCO-SSD (Full MobileNetV2) + Tesseract OCR -->
   <script src="https://cdn.jsdelivr.net/npm/inferencejs@1.3.0/dist/inference.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
@@ -133,43 +133,38 @@
       margin-bottom: 6px;
     }
 
-    /* Side-by-Side eBay UK & Vinted UK Price Boxes */
-    .price-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 7px;
-      margin-bottom: 6px;
-    }
+    /* Single Focused eBay UK Price Card */
     .price-card {
-      background: rgba(30, 41, 59, 0.85);
+      background: rgba(30, 41, 59, 0.88);
       border: 1px solid #334155;
-      border-radius: 9px;
-      padding: 6px 8px;
+      border-left: 4px solid #38bdf8;
+      border-radius: 10px;
+      padding: 7px 11px;
+      margin-bottom: 6px;
       display: flex;
-      flex-direction: column;
-      justify-content: center;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
     }
-    .price-card.ebay-card { border-left: 3px solid #38bdf8; }
-    .price-card.vinted-card { border-left: 3px solid #2dd4bf; }
+    .price-card-left { display: flex; flex-direction: column; }
     .price-card-label {
-      font-size: 9.5px;
+      font-size: 10px;
       font-weight: 800;
       letter-spacing: 0.05em;
       text-transform: uppercase;
       color: #94a3b8;
       margin-bottom: 1px;
     }
+    .price-card-sub {
+      font-size: 10.5px;
+      color: #cbd5e1;
+    }
     .price-card-val {
-      font-size: 17px;
+      font-size: 22px;
       font-weight: 800;
       color: #4ade80;
-      line-height: 1.15;
-    }
-    .price-card.vinted-card .price-card-val { color: #5eead4; }
-    .price-card-sub {
-      font-size: 9.5px;
-      color: #cbd5e1;
-      margin-top: 1px;
+      line-height: 1.1;
+      text-align: right;
     }
 
     .badge-meta { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #cbd5e1; }
@@ -177,7 +172,7 @@
     /* Action Rows inside HUD */
     .hud-actions {
       display: flex;
-      gap: 4px;
+      gap: 5px;
       margin-top: 7px;
       padding-top: 7px;
       border-top: 1px solid rgba(148, 163, 184, 0.22);
@@ -186,8 +181,8 @@
       flex: 1;
       border: none;
       border-radius: 8px;
-      padding: 8px 3px;
-      font-size: 10.5px;
+      padding: 8px 4px;
+      font-size: 11px;
       font-weight: 700;
       color: #fff;
       cursor: pointer;
@@ -198,7 +193,6 @@
     .btn-ebay-api { background: #2563eb; }
     .btn-snap { background: #475569; }
     .btn-ebay { background: #0369a1; }
-    .btn-vinted { background: #0d9488; }
 
     /* Top Control Bar */
     #controls {
@@ -296,14 +290,15 @@
   <!-- Launch Overlay -->
   <div id="start-overlay">
     <h1>CharitySort AR</h1>
-    <p>Real-time donation scanner with Book/DVD/Vinyl/CD Cover Recognition, barcode lookup, simultaneous eBay UK &amp; Vinted UK average pricing, dual AI vision, and brand OCR.</p>
+    <p>Real-time donation scanner with Book/DVD/Vinyl/CD Cover Recognition, barcode lookup, eBay UK Used/New average pricing, dual AI vision, and brand OCR.</p>
     <button id="start-btn" onclick="initApp()">Start Sorting Scanner</button>
-    <div id="model-status">Ready to initialize rear camera, AI models &amp; dual marketplace proxy...</div>
+    <div id="model-status">Ready to initialize rear camera, AI models &amp; eBay UK proxy...</div>
   </div>
 
   <!-- Top Control Bar -->
   <div id="controls">
     <button id="btn-mode" onclick="toggleVRMode()">Mode: Single</button>
+    <button id="btn-condition" class="active" onclick="toggleCondition()">Price: USED</button>
     <button id="btn-torch" onclick="toggleTorch()">Torch: OFF</button>
     <button onclick="scanBrandLabel()">Read Tag</button>
     <button id="btn-ai" class="active" onclick="toggleAI()">Model: ON</button>
@@ -331,17 +326,12 @@
           <span class="badge-source" id="source-left">DUAL AI</span>
         </div>
         <div class="badge-title" id="title-left">Loading clothing &amp; household models...</div>
-        <div class="price-grid">
-          <div class="price-card ebay-card">
-            <div class="price-card-label">eBay UK Avg</div>
-            <div class="price-card-val" id="ebay-price-left">£0.00</div>
+        <div class="price-card">
+          <div class="price-card-left">
+            <div class="price-card-label" id="ebay-label-left">eBay UK (Used)</div>
             <div class="price-card-sub" id="ebay-sub-left">Ready</div>
           </div>
-          <div class="price-card vinted-card">
-            <div class="price-card-label">Vinted UK Avg</div>
-            <div class="price-card-val" id="vinted-price-left">—</div>
-            <div class="price-card-sub" id="vinted-sub-left">Auto / Tap Vinted</div>
-          </div>
+          <div class="price-card-val" id="ebay-price-left">£0.00</div>
         </div>
         <div class="badge-meta">
           <span id="bin-left">Hold item inside center scan zone</span>
@@ -350,8 +340,7 @@
           <button class="hud-btn btn-cover" onclick="scanMediaCover()">Scan Cover</button>
           <button class="hud-btn btn-ebay-api" onclick="visualSearchEbay('all')">Item Scan</button>
           <button class="hud-btn btn-snap" onclick="openDrawer('snap-drawer')">Snap (<span id="snap-count">0</span>)</button>
-          <button class="hud-btn btn-ebay" onclick="openComp('ebay')">eBay</button>
-          <button class="hud-btn btn-vinted" onclick="openComp('vinted')">Vinted</button>
+          <button class="hud-btn btn-ebay" onclick="openEbaySold()">eBay Sold</button>
         </div>
       </div>
     </div>
@@ -369,17 +358,12 @@
           <span class="badge-source" id="source-right">DUAL AI</span>
         </div>
         <div class="badge-title" id="title-right">Loading clothing &amp; household models...</div>
-        <div class="price-grid">
-          <div class="price-card ebay-card">
-            <div class="price-card-label">eBay UK Avg</div>
-            <div class="price-card-val" id="ebay-price-right">£0.00</div>
+        <div class="price-card">
+          <div class="price-card-left">
+            <div class="price-card-label" id="ebay-label-right">eBay UK (Used)</div>
             <div class="price-card-sub" id="ebay-sub-right">Ready</div>
           </div>
-          <div class="price-card vinted-card">
-            <div class="price-card-label">Vinted UK Avg</div>
-            <div class="price-card-val" id="vinted-price-right">—</div>
-            <div class="price-card-sub" id="vinted-sub-right">Auto / Tap Vinted</div>
-          </div>
+          <div class="price-card-val" id="ebay-price-right">£0.00</div>
         </div>
         <div class="badge-meta">
           <span id="bin-right">Hold item inside center scan zone</span>
@@ -388,8 +372,7 @@
           <button class="hud-btn btn-cover" onclick="scanMediaCover()">Scan Cover</button>
           <button class="hud-btn btn-ebay-api" onclick="visualSearchEbay('all')">Item Scan</button>
           <button class="hud-btn btn-snap" onclick="openDrawer('snap-drawer')">Snap</button>
-          <button class="hud-btn btn-ebay" onclick="openComp('ebay')">eBay</button>
-          <button class="hud-btn btn-vinted" onclick="openComp('vinted')">Vinted</button>
+          <button class="hud-btn btn-ebay" onclick="openEbaySold()">eBay Sold</button>
         </div>
       </div>
     </div>
@@ -417,7 +400,7 @@
       </div>
     </div>
     <table>
-      <thead><tr><th>Time</th><th>Item</th><th>Route</th><th>eBay UK Avg</th><th>Vinted UK Avg</th></tr></thead>
+      <thead><tr><th>Time</th><th>Item</th><th>Route</th><th>Condition</th><th>eBay UK Avg</th></tr></thead>
       <tbody id="log-body"></tbody>
     </table>
   </div>
@@ -433,7 +416,7 @@
     };
 
     // =========================================================================
-    // 2. PRE-CONFIGURED CLOUDFLARE WORKER URL (eBay UK + Vinted UK + Discogs)
+    // 2. PRE-CONFIGURED CLOUDFLARE WORKER URL (eBay UK + Optional Discogs)
     // =========================================================================
     const EBAY_WORKER_URL = "https://ebay-visual-proxy.vimsta1.workers.dev";
 
@@ -452,6 +435,7 @@
     let isVRMode = false;
     let ocrBusy = false;
     let ebayBusy = false;
+    let priceCondition = 'USED'; // 'USED' (secondhand default) or 'NEW' (RRP)
 
     // Dual Vision Engine State
     let inferEngine = null;
@@ -536,7 +520,22 @@
       });
     }
 
-    // Helper: Calculate Trimmed Average Price from eBay or Vinted Listings
+    function toggleCondition() {
+      priceCondition = priceCondition === 'USED' ? 'NEW' : 'USED';
+      const btn = document.getElementById('btn-condition');
+      btn.textContent = priceCondition === 'USED' ? 'Price: USED' : 'Price: NEW';
+      btn.classList.toggle('active', priceCondition === 'USED');
+
+      // Clear barcode cache so re-scanning immediately pulls the new condition mode
+      barcodeCache.clear();
+      ['left', 'right'].forEach(side => {
+        const lbl = document.getElementById(`ebay-label-${side}`);
+        if (lbl) lbl.textContent = priceCondition === 'USED' ? 'eBay UK (Used)' : 'eBay UK (New/RRP)';
+      });
+      speak(priceCondition === 'USED' ? 'Used prices.' : 'New prices.');
+    }
+
+    // Helper: Calculate Trimmed Average Price from eBay Listings
     function calculateTrimmedAverage(items) {
       const prices = (items || [])
         .map(i => {
@@ -562,7 +561,7 @@
       };
     }
 
-    // Live Self-Test: Verifies Cloudflare Worker connects & checks eBay UK + Vinted UK
+    // Live Self-Test: Verifies Cloudflare Worker connects & checks eBay UK
     async function verifyEbayWorker(manualTap = false) {
       if (!EBAY_WORKER_URL || EBAY_WORKER_URL === "YOUR_CLOUDFLARE_WORKER_URL" || EBAY_WORKER_URL.includes("<your-subdomain>")) {
         setWorkerBadge('offline', 'API: NO URL');
@@ -575,12 +574,10 @@
           route: 'TESTING WORKER',
           routeClass: 'route-ready',
           source: 'CLOUDFLARE CHECK',
-          title: 'Testing eBay UK & Vinted UK proxy...',
+          title: 'Testing eBay UK proxy...',
           ebayPrice: '...',
-          ebaySub: 'Checking eBay',
-          vintedPrice: '...',
-          vintedSub: 'Checking Vinted',
-          bin: 'Verifying live marketplace connections'
+          ebaySub: `Checking ${priceCondition}`,
+          bin: 'Verifying live eBay UK connection'
         });
       }
 
@@ -588,7 +585,7 @@
         const res = await fetch(EBAY_WORKER_URL, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ query: 'Barbour Jacket' })
+          body: JSON.stringify({ query: 'Barbour Jacket', condition: priceCondition })
         });
         const data = await res.json();
 
@@ -602,8 +599,6 @@
               title: data.error || 'Worker returned an error',
               ebayPrice: '£0.00',
               ebaySub: 'Error',
-              vintedPrice: '—',
-              vintedSub: 'Error',
               bin: 'Check Cloudflare Worker secrets & code'
             });
           }
@@ -611,26 +606,20 @@
         }
 
         const ebayStats = calculateTrimmedAverage(data.itemSummaries || []);
-        const vintedStats = calculateTrimmedAverage(data.vintedItems || []);
 
-        if (ebayStats.count > 0 || vintedStats.count > 0) {
-          const pillLabel = vintedStats.count > 0
-            ? `EBAY + VINTED LIVE`
-            : `EBAY LIVE (VINTED 403)`;
-          setWorkerBadge('online', pillLabel);
+        if (ebayStats.count > 0) {
+          setWorkerBadge('online', 'EBAY UK LIVE');
 
           if (manualTap) {
             updateHUD({
-              route: 'MARKETS CONNECTED',
+              route: 'EBAY CONNECTED',
               routeClass: 'route-floor',
-              source: 'DUAL MARKET CHECK',
+              source: `EBAY CHECK (${priceCondition})`,
               title: 'Verified: Barbour Jacket (Test Query)',
               searchTerm: 'Barbour Jacket',
-              ebayPrice: ebayStats.count > 0 ? `£${ebayStats.avg.toFixed(2)}` : '—',
-              ebaySub: ebayStats.count > 0 ? `${ebayStats.count} comps (£${ebayStats.min.toFixed(0)}–£${ebayStats.max.toFixed(0)})` : '0 comps',
-              vintedPrice: vintedStats.count > 0 ? `£${vintedStats.avg.toFixed(2)}` : 'Blocked',
-              vintedSub: vintedStats.count > 0 ? `${vintedStats.count} comps (£${vintedStats.min.toFixed(0)}–£${vintedStats.max.toFixed(0)})` : 'Tap Vinted button',
-              bin: vintedStats.count > 0 ? 'Both eBay UK & Vinted UK live!' : 'eBay UK live; Vinted IP blocked (use Vinted button)',
+              ebayPrice: `£${ebayStats.avg.toFixed(2)}`,
+              ebaySub: `${ebayStats.count} comps (£${ebayStats.min.toFixed(0)}–£${ebayStats.max.toFixed(0)})`,
+              bin: `eBay UK ${priceCondition} listings live!`,
               speech: `Worker connected. eBay average ${ebayStats.avg.toFixed(0)} pounds.`
             });
           }
@@ -656,9 +645,7 @@
           searchTerm: clean,
           bin: found.bin,
           ebayPrice: found.price,
-          ebaySub: 'Shelf Matrix',
-          vintedPrice: '—',
-          vintedSub: 'Tap Item Scan'
+          ebaySub: 'Shelf Matrix'
         };
       }
       return {
@@ -668,9 +655,7 @@
         searchTerm: clean,
         bin: 'General Triage • Check Condition',
         ebayPrice: '£3.50',
-        ebaySub: 'Shelf Matrix',
-        vintedPrice: '—',
-        vintedSub: 'Tap Item Scan'
+        ebaySub: 'Shelf Matrix'
       };
     }
 
@@ -754,7 +739,7 @@
       updateHUD({
         route: 'LOADING AI', routeClass: 'route-ready', source: 'DUAL AI',
         title: 'Loading full MobileNetV2 & clothing models...',
-        ebayPrice: '...', ebaySub: 'Loading', vintedPrice: '...', vintedSub: 'Loading',
+        ebayPrice: '...', ebaySub: 'Loading',
         bin: 'Please wait ~6 seconds'
       });
 
@@ -796,8 +781,8 @@
         updateHUD({
           route: 'SCANNING', routeClass: 'route-floor', source: activeSources.join(' • '),
           title: 'Hold barcode, cover, or item in scan zone',
-          ebayPrice: '£0.00', ebaySub: 'Ready', vintedPrice: '—', vintedSub: 'Auto on scan',
-          bin: rfWorkerId === null ? `Clothing note: ${rfErrorMsg} (Use Scan Cover / Item Scan)` : 'Barcode, Cover Match, eBay & Vinted Ready'
+          ebayPrice: '£0.00', ebaySub: 'Ready',
+          bin: rfWorkerId === null ? `Clothing note: ${rfErrorMsg} (Use Scan Cover / Item Scan)` : 'Barcode, Cover Match & eBay UK Ready'
         });
         speak('Scanner ready.');
         startDualVisionLoop();
@@ -805,7 +790,7 @@
         updateHUD({
           route: 'BARCODE / OCR', routeClass: 'route-online', source: 'OFFLINE',
           title: 'Vision models unavailable offline',
-          ebayPrice: '£0.00', ebaySub: 'Offline', vintedPrice: '—', vintedSub: 'Offline',
+          ebayPrice: '£0.00', ebaySub: 'Offline',
           bin: 'Barcode scanner & Read Tag OCR active'
         });
       }
@@ -921,7 +906,7 @@
     }
 
     // 2A. Dedicated Media Cover Scanner (Books, DVDs, Vinyl Records, CDs)
-    // Uses Media-Filtered Visual Cover Matching + Cover Title OCR Fallback + Discogs Vinyl/CD Check
+    // Uses Media-Filtered eBay UK Visual Cover Matching + Cover Title OCR Fallback + Discogs Vinyl/CD Check
     async function scanMediaCover() {
       if (ebayBusy || ocrBusy) return;
       if (!EBAY_WORKER_URL || EBAY_WORKER_URL === "YOUR_CLOUDFLARE_WORKER_URL" || EBAY_WORKER_URL.includes("<your-subdomain>")) {
@@ -937,7 +922,7 @@
       updateHUD({
         route: 'SCANNING COVER', routeClass: 'route-ready', source: 'BOOK / DVD / VINYL / CD',
         title: 'Matching cover artwork & reading title...',
-        ebayPrice: '...', ebaySub: 'Visual + OCR', vintedPrice: '...', vintedSub: 'Checking Vinted',
+        ebayPrice: '...', ebaySub: `Visual + OCR (${priceCondition})`,
         bin: 'Tilt glossy DVD/CD cases slightly to avoid glare'
       });
       speak('Scanning cover.');
@@ -946,11 +931,10 @@
         captureCenterROI();
         const base64Image = roiCanvas.toDataURL('image/jpeg', 0.84).split(',')[1];
 
-        // Run Visual Media Cover Match (via Worker) AND Cover Title OCR (via Tesseract) in parallel
         const visualPromise = fetch(EBAY_WORKER_URL, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ image: base64Image, mode: 'media_cover' })
+          body: JSON.stringify({ image: base64Image, mode: 'media_cover', condition: priceCondition })
         }).then(r => r.json()).catch(() => ({}));
 
         const ocrPromise = (async () => {
@@ -962,7 +946,6 @@
               .replace(/[^a-zA-Z0-9\s:'&-]/g, ' ')
               .replace(/\s+/g, ' ')
               .trim();
-            // Keep meaningful words (>=2 chars), max 6 words
             const words = raw.split(' ').filter(w => w.length >= 2).slice(0, 6);
             return words.join(' ');
           } catch (e) {
@@ -973,32 +956,29 @@
         const [visualData, ocrTitle] = await Promise.all([visualPromise, ocrPromise]);
 
         let items = visualData.itemSummaries || [];
-        let vintedItems = visualData.vintedItems || [];
         let discogsInfo = visualData.discogs || null;
         let matchMethod = 'COVER ART MATCH';
 
-        // If visual cover match found 0 items (e.g., glare or vintage sleeve) but OCR read the cover title, search by OCR text!
         if (items.length === 0 && ocrTitle && ocrTitle.length >= 4) {
           matchMethod = 'COVER TITLE OCR';
           const fallbackRes = await fetch(EBAY_WORKER_URL, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ query: ocrTitle, mode: 'media_cover' })
+            body: JSON.stringify({ query: ocrTitle, mode: 'media_cover', condition: priceCondition })
           }).then(r => r.json()).catch(() => ({}));
 
           items = fallbackRes.itemSummaries || [];
-          if (vintedItems.length === 0) vintedItems = fallbackRes.vintedItems || [];
           if (!discogsInfo) discogsInfo = fallbackRes.discogs || null;
         }
 
-        if (items.length === 0 && vintedItems.length === 0 && !discogsInfo) {
-          setWorkerBadge('online', 'EBAY LIVE (0 MATCH)');
+        if (items.length === 0 && !discogsInfo) {
+          setWorkerBadge('online', 'EBAY UK (0 MATCH)');
           setReticleState('');
           updateHUD({
-            route: 'NO COVER MATCH', routeClass: 'route-floor', source: 'MEDIA COVER SCAN',
-            title: ocrTitle ? `Read: "${ocrTitle}" (No comps)` : 'Could not match cover art',
+            route: 'NO COVER MATCH', routeClass: 'route-floor', source: `MEDIA COVER (${priceCondition})`,
+            title: ocrTitle ? `Read: "${ocrTitle}" (No ${priceCondition.toLowerCase()} comps)` : 'Could not match cover art',
             searchTerm: ocrTitle || '',
-            ebayPrice: '£2.00', ebaySub: 'Standard media price', vintedPrice: '—', vintedSub: '0 comps',
+            ebayPrice: '£2.00', ebaySub: 'Standard media price',
             bin: 'Tilt case to cut glare or scan rear barcode',
             speech: 'No cover match found.'
           });
@@ -1006,31 +986,26 @@
         }
 
         const ebayStats = calculateTrimmedAverage(items);
-        const vintedStats = calculateTrimmedAverage(vintedItems);
-        const topTitle = items[0]?.title || discogsInfo?.title || vintedItems[0]?.title || ocrTitle || 'Matched Media Title';
-        const peakAvg = Math.max(ebayStats.avg, vintedStats.avg);
-        const isHighValue = peakAvg >= 10.0;
+        const topTitle = items[0]?.title || discogsInfo?.title || ocrTitle || 'Matched Media Title';
+        const isHighValue = ebayStats.avg >= 10.0;
 
-        setWorkerBadge('online', vintedStats.count > 0 ? 'EBAY + VINTED LIVE' : 'EBAY LIVE');
+        setWorkerBadge('online', 'EBAY UK LIVE');
         setReticleState('detected');
         lastDetectionTime = Date.now();
 
         const discogsTag = discogsInfo ? ` • Discogs: ${discogsInfo.year || ''} ${discogsInfo.format || ''}` : '';
-        const spokenVinted = vintedStats.avg > 0 ? ` Vinted ${vintedStats.avg.toFixed(0)} pounds.` : '';
         const shortSpokenTitle = topTitle.split(/[-:(]/)[0].trim().split(/\s+/).slice(0, 5).join(' ');
 
         updateHUD({
           route: isHighValue ? 'ONLINE TRIAGE' : 'SHOP FLOOR',
           routeClass: isHighValue ? 'route-online' : 'route-floor',
-          source: matchMethod,
+          source: `${matchMethod} (${priceCondition})`,
           title: topTitle,
           searchTerm: topTitle,
           ebayPrice: ebayStats.avg > 0 ? `£${ebayStats.avg.toFixed(2)}` : '£2.00',
           ebaySub: ebayStats.count > 0 ? `${ebayStats.count} comps (£${ebayStats.min.toFixed(0)}–£${ebayStats.max.toFixed(0)})` : 'Shelf estimate',
-          vintedPrice: vintedStats.avg > 0 ? `£${vintedStats.avg.toFixed(2)}` : 'Tap Vinted',
-          vintedSub: vintedStats.count > 0 ? `${vintedStats.count} comps (£${vintedStats.min.toFixed(0)}–£${vintedStats.max.toFixed(0)})` : 'Open Vinted app',
           bin: (isHighValue ? 'High-Value Media • Online Triage' : 'Standard Media / Book Rack') + discogsTag,
-          speech: `${shortSpokenTitle}. eBay ${ebayStats.avg > 0 ? ebayStats.avg.toFixed(0) + ' pounds' : 'two pounds'}.${spokenVinted}`
+          speech: `${shortSpokenTitle}. eBay ${ebayStats.avg > 0 ? ebayStats.avg.toFixed(0) + ' pounds' : 'two pounds'}.`
         });
       } catch (err) {
         setWorkerBadge('offline', 'API: OFFLINE');
@@ -1038,7 +1013,7 @@
         updateHUD({
           route: 'API ERROR', routeClass: 'route-rag', source: 'WORKER OFFLINE',
           title: 'Could not reach Cloudflare proxy',
-          ebayPrice: '£0.00', ebaySub: 'Offline', vintedPrice: '—', vintedSub: 'Offline',
+          ebayPrice: '£0.00', ebaySub: 'Offline',
           bin: 'Check Wi-Fi connection'
         });
       } finally {
@@ -1046,7 +1021,7 @@
       }
     }
 
-    // 2B. General Visual Search -> Fetches eBay UK Avg + Vinted UK Avg Simultaneously
+    // 2B. General Visual Search -> eBay UK Only (Used or New/RRP)
     async function visualSearchEbay(mode = 'all') {
       if (ebayBusy) return;
       if (!EBAY_WORKER_URL || EBAY_WORKER_URL === "YOUR_CLOUDFLARE_WORKER_URL" || EBAY_WORKER_URL.includes("<your-subdomain>")) {
@@ -1060,12 +1035,12 @@
       setReticleState('locking');
       setWorkerBadge('checking', 'API: SCANNING...');
       updateHUD({
-        route: 'DUAL MARKET SCAN', routeClass: 'route-ready', source: 'EBAY + VINTED',
-        title: 'Matching photo on eBay UK & Vinted UK...',
-        ebayPrice: '...', ebaySub: 'Searching', vintedPrice: '...', vintedSub: 'Searching',
+        route: 'EBAY VISUAL SCAN', routeClass: 'route-ready', source: `EBAY UK (${priceCondition})`,
+        title: `Matching photo on eBay UK (${priceCondition})...`,
+        ebayPrice: '...', ebaySub: 'Searching',
         bin: 'Hold item steady inside scan box'
       });
-      speak('Searching eBay and Vinted.');
+      speak('Searching eBay.');
 
       try {
         captureCenterROI();
@@ -1074,7 +1049,7 @@
         const res = await fetch(EBAY_WORKER_URL, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ image: base64Image, mode })
+          body: JSON.stringify({ image: base64Image, mode, condition: priceCondition })
         });
         const data = await res.json();
 
@@ -1084,51 +1059,45 @@
           updateHUD({
             route: 'WORKER API ERROR', routeClass: 'route-rag', source: `HTTP ${res.status}`,
             title: data.error || 'Marketplace scan failed',
-            ebayPrice: '£0.00', ebaySub: 'Error', vintedPrice: '—', vintedSub: 'Error',
+            ebayPrice: '£0.00', ebaySub: 'Error',
             bin: 'Check Worker secrets or quota'
           });
           return;
         }
 
         const items = data.itemSummaries || [];
-        const vintedItems = data.vintedItems || [];
 
-        if (items.length === 0 && vintedItems.length === 0) {
-          setWorkerBadge('online', 'EBAY LIVE (0 MATCH)');
+        if (items.length === 0) {
+          setWorkerBadge('online', 'EBAY UK (0 MATCH)');
           setReticleState('');
           updateHUD({
-            route: 'NO VISUAL MATCH', routeClass: 'route-floor', source: 'EBAY + VINTED',
-            title: 'No exact photo match found',
-            ebayPrice: '£3.50', ebaySub: 'Shelf fallback', vintedPrice: '—', vintedSub: '0 comps',
-            bin: 'Try Read Tag OCR or standard shelf price',
+            route: 'NO VISUAL MATCH', routeClass: 'route-floor', source: `EBAY UK (${priceCondition})`,
+            title: `No exact ${priceCondition.toLowerCase()} photo match found`,
+            ebayPrice: '£3.50', ebaySub: 'Shelf fallback',
+            bin: 'Try Read Tag OCR or flip Price: USED/NEW',
             speech: 'No visual match found.'
           });
           return;
         }
 
         const ebayStats = calculateTrimmedAverage(items);
-        const vintedStats = calculateTrimmedAverage(vintedItems);
-        const topTitle = items[0]?.title || vintedItems[0]?.title || 'Matched Item';
-        const peakAvg = Math.max(ebayStats.avg, vintedStats.avg);
-        const isHighValue = peakAvg >= 12.0;
+        const topTitle = items[0]?.title || 'Matched Item';
+        const isHighValue = ebayStats.avg >= 12.0;
 
-        setWorkerBadge('online', vintedStats.count > 0 ? 'EBAY + VINTED LIVE' : 'EBAY LIVE');
+        setWorkerBadge('online', 'EBAY UK LIVE');
         setReticleState('detected');
         lastDetectionTime = Date.now();
 
-        const spokenVinted = vintedStats.avg > 0 ? ` Vinted ${vintedStats.avg.toFixed(0)} pounds.` : '';
         updateHUD({
           route: isHighValue ? 'ONLINE TRIAGE' : 'SHOP FLOOR',
           routeClass: isHighValue ? 'route-online' : 'route-floor',
-          source: 'DUAL MARKET AVG',
+          source: `EBAY UK AVG (${priceCondition})`,
           title: topTitle,
           searchTerm: topTitle,
-          ebayPrice: ebayStats.avg > 0 ? `£${ebayStats.avg.toFixed(2)}` : '—',
-          ebaySub: ebayStats.count > 0 ? `${ebayStats.count} comps (£${ebayStats.min.toFixed(0)}–£${ebayStats.max.toFixed(0)})` : '0 comps',
-          vintedPrice: vintedStats.avg > 0 ? `£${vintedStats.avg.toFixed(2)}` : 'Tap Vinted',
-          vintedSub: vintedStats.count > 0 ? `${vintedStats.count} comps (£${vintedStats.min.toFixed(0)}–£${vintedStats.max.toFixed(0)})` : 'IP blocked (open app)',
+          ebayPrice: `£${ebayStats.avg.toFixed(2)}`,
+          ebaySub: `${ebayStats.count} comps (£${ebayStats.min.toFixed(0)}–£${ebayStats.max.toFixed(0)})`,
           bin: isHighValue ? 'High-Value Triage Cage' : 'Standard Shop Floor',
-          speech: `Matched ${topTitle.split(' ').slice(0, 4).join(' ')}. eBay ${ebayStats.avg.toFixed(0)} pounds.${spokenVinted}`
+          speech: `Matched ${topTitle.split(' ').slice(0, 4).join(' ')}. eBay ${ebayStats.avg.toFixed(0)} pounds.`
         });
       } catch (err) {
         setWorkerBadge('offline', 'API: OFFLINE');
@@ -1136,7 +1105,7 @@
         updateHUD({
           route: 'API ERROR', routeClass: 'route-rag', source: 'WORKER OFFLINE',
           title: 'Could not reach Cloudflare proxy',
-          ebayPrice: '£0.00', ebaySub: 'Offline', vintedPrice: '—', vintedSub: 'Offline',
+          ebayPrice: '£0.00', ebaySub: 'Offline',
           bin: 'Check Wi-Fi connection'
         });
       } finally {
@@ -1167,7 +1136,7 @@
       }, 'image/jpeg', 0.92);
     }
 
-    // 4. Hardware Barcode Scanner + Dual eBay UK & Vinted UK Average Lookup
+    // 4. Hardware Barcode Scanner + eBay UK Average Lookup
     function startBarcodeLoop() {
       if (!('BarcodeDetector' in window)) return;
       const detector = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'qr_code'] });
@@ -1229,7 +1198,7 @@
       return null;
     }
 
-    async function lookupDualMarketplaceByQuery(query, barcode = '') {
+    async function lookupEbayByQuery(query, barcode = '') {
       if (!EBAY_WORKER_URL || EBAY_WORKER_URL === "YOUR_CLOUDFLARE_WORKER_URL" || EBAY_WORKER_URL.includes("<your-subdomain>")) {
         setWorkerBadge('offline', 'API: NO URL');
         return null;
@@ -1239,7 +1208,7 @@
         const res = await fetch(EBAY_WORKER_URL, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ query, gtin: barcode })
+          body: JSON.stringify({ query, gtin: barcode, condition: priceCondition })
         });
         const data = await res.json();
         if (!res.ok || data.error) {
@@ -1247,15 +1216,12 @@
           return null;
         }
         const ebayItems = data.itemSummaries || [];
-        const vintedItems = data.vintedItems || [];
         const ebayStats = calculateTrimmedAverage(ebayItems);
-        const vintedStats = calculateTrimmedAverage(vintedItems);
 
-        setWorkerBadge('online', vintedStats.count > 0 ? 'EBAY + VINTED LIVE' : 'EBAY LIVE');
+        setWorkerBadge('online', 'EBAY UK LIVE');
         return {
           ebay: ebayStats,
-          vinted: vintedStats,
-          matchedTitle: ebayItems[0]?.title || vintedItems[0]?.title || query
+          matchedTitle: ebayItems[0]?.title || query
         };
       } catch (e) {
         setWorkerBadge('offline', 'API: OFFLINE');
@@ -1276,18 +1242,16 @@
         route: 'LOOKING UP BARCODE',
         routeClass: 'route-ready',
         source: isBook ? 'ISBN LOOKUP' : 'DVD / GAME LOOKUP',
-        title: `Fetching title & market averages (${code})...`,
+        title: `Fetching title & eBay UK avg (${code})...`,
         searchTerm: code,
         ebayPrice: '...',
-        ebaySub: 'Checking eBay',
-        vintedPrice: '...',
-        vintedSub: 'Checking Vinted',
-        bin: 'Checking catalog, eBay UK & Vinted UK'
+        ebaySub: `Checking ${priceCondition}`,
+        bin: 'Checking catalog & eBay UK'
       });
 
       const meta = await lookupMediaTitleByBarcode(code);
       const searchQuery = meta ? meta.title : code;
-      const marketStats = await lookupDualMarketplaceByQuery(searchQuery, code);
+      const marketStats = await lookupEbayByQuery(searchQuery, code);
 
       const resolvedTitle = (meta && meta.title)
         ? meta.title
@@ -1297,15 +1261,11 @@
 
       let ebayPrice = isBook ? '£2.00' : '£1.50';
       let ebaySub = 'Fallback shelf price';
-      let vintedPrice = 'Tap Vinted';
-      let vintedSub = '0 comps';
       let route = 'SHOP FLOOR';
       let routeClass = 'route-floor';
       let bin = isBook ? 'Standard Bookcase' : 'Media / Games Rack • Check Disc';
 
       const ebayAvg = marketStats?.ebay?.avg || 0;
-      const vintedAvg = marketStats?.vinted?.avg || 0;
-      const peakAvg = Math.max(ebayAvg, vintedAvg);
 
       if (ebayAvg > 0) {
         ebayPrice = `£${ebayAvg.toFixed(2)}`;
@@ -1316,12 +1276,7 @@
         ebayPrice = '£2.00';
       }
 
-      if (vintedAvg > 0) {
-        vintedPrice = `£${vintedAvg.toFixed(2)}`;
-        vintedSub = `${marketStats.vinted.count} comps (£${marketStats.vinted.min.toFixed(0)}–£${marketStats.vinted.max.toFixed(0)})`;
-      }
-
-      if (peakAvg >= 10.0) {
+      if (ebayAvg >= 10.0) {
         route = 'ONLINE TRIAGE';
         routeClass = 'route-online';
         bin = 'High-Value Media • Route to Online Triage';
@@ -1333,19 +1288,16 @@
       }
 
       const shortSpokenTitle = resolvedTitle.split(/[-:(]/)[0].trim().split(/\s+/).slice(0, 5).join(' ');
-      const spokenVinted = vintedAvg > 0 ? ` Vinted ${vintedAvg.toFixed(0)} pounds.` : '';
       const hudPayload = {
         route,
         routeClass,
-        source: (ebayAvg > 0 || vintedAvg > 0) ? 'LIVE MARKET AVG' : (meta ? meta.source : 'BARCODE SCAN'),
+        source: ebayAvg > 0 ? `EBAY UK AVG (${priceCondition})` : (meta ? meta.source : 'BARCODE SCAN'),
         title: resolvedTitle,
         searchTerm: resolvedTitle,
         ebayPrice,
         ebaySub,
-        vintedPrice,
-        vintedSub,
         bin,
-        speech: `${shortSpokenTitle}. eBay ${ebayPrice}.${spokenVinted}`
+        speech: `${shortSpokenTitle}. eBay ${ebayPrice}.`
       };
 
       barcodeCache.set(code, hudPayload);
@@ -1353,7 +1305,7 @@
       updateHUD(hudPayload);
     }
 
-    // 5. Brand Tag OCR -> Also Queries Live Vinted UK & eBay UK Averages for Clothing Brands!
+    // 5. Brand Tag OCR -> Queries Live eBay UK Used/New Averages
     async function scanBrandLabel() {
       if (ocrBusy || typeof Tesseract === 'undefined') return;
       ocrBusy = true;
@@ -1363,7 +1315,7 @@
       updateHUD({
         route: 'READING TAG', routeClass: 'route-ready', source: 'BRAND OCR',
         title: 'Hold neck label or stamp steady...',
-        ebayPrice: '...', ebaySub: 'Reading', vintedPrice: '...', vintedSub: 'Reading',
+        ebayPrice: '...', ebaySub: 'Reading',
         bin: 'Reading center box'
       });
       speak('Reading tag.');
@@ -1388,38 +1340,33 @@
           updateHUD({
             route: matchedBrand ? matchedBrand.route : 'CHECKING BRAND',
             routeClass: matchedBrand ? matchedBrand.routeClass : 'route-ready',
-            source: 'OCR + MARKET LOOKUP',
+            source: 'OCR + EBAY LOOKUP',
             title: `Brand: ${queryTerm}`,
             searchTerm: queryTerm,
             ebayPrice: matchedBrand ? matchedBrand.price : '...',
-            ebaySub: 'Fetching eBay...',
-            vintedPrice: '...',
-            vintedSub: 'Fetching Vinted...',
-            bin: matchedBrand ? matchedBrand.bin : 'Checking live Vinted & eBay comps'
+            ebaySub: `Fetching eBay (${priceCondition})...`,
+            bin: matchedBrand ? matchedBrand.bin : 'Checking live eBay UK comps'
           });
 
-          const marketStats = await lookupDualMarketplaceByQuery(queryTerm);
+          const marketStats = await lookupEbayByQuery(queryTerm);
           const ebayAvg = marketStats?.ebay?.avg || 0;
-          const vintedAvg = marketStats?.vinted?.avg || 0;
 
           updateHUD({
-            route: (Math.max(ebayAvg, vintedAvg) >= 15 || matchedBrand?.route === 'ONLINE / EBAY TRIAGE') ? 'ONLINE TRIAGE' : (matchedBrand ? matchedBrand.route : 'SHOP FLOOR'),
-            routeClass: (Math.max(ebayAvg, vintedAvg) >= 15 || matchedBrand?.route === 'ONLINE / EBAY TRIAGE') ? 'route-online' : 'route-floor',
-            source: matchedBrand ? `BRAND (${matchedBrand.tier})` : 'OCR MARKET AVG',
+            route: (ebayAvg >= 15 || matchedBrand?.route === 'ONLINE / EBAY TRIAGE') ? 'ONLINE TRIAGE' : (matchedBrand ? matchedBrand.route : 'SHOP FLOOR'),
+            routeClass: (ebayAvg >= 15 || matchedBrand?.route === 'ONLINE / EBAY TRIAGE') ? 'route-online' : 'route-floor',
+            source: matchedBrand ? `BRAND (${matchedBrand.tier})` : `OCR EBAY (${priceCondition})`,
             title: `Brand: ${queryTerm}`,
             searchTerm: queryTerm,
             ebayPrice: ebayAvg > 0 ? `£${ebayAvg.toFixed(2)}` : (matchedBrand ? matchedBrand.price : '£4.00'),
             ebaySub: ebayAvg > 0 ? `${marketStats.ebay.count} comps` : 'Matrix estimate',
-            vintedPrice: vintedAvg > 0 ? `£${vintedAvg.toFixed(2)}` : 'Tap Vinted',
-            vintedSub: vintedAvg > 0 ? `${marketStats.vinted.count} comps` : 'Open Vinted app',
             bin: matchedBrand ? matchedBrand.bin : 'Check condition & tag color',
-            speech: `${queryTerm}. ${vintedAvg > 0 ? 'Vinted ' + vintedAvg.toFixed(0) + ' pounds.' : ''}`
+            speech: `${queryTerm}. ${ebayAvg > 0 ? 'eBay ' + ebayAvg.toFixed(0) + ' pounds.' : ''}`
           });
         } else {
           updateHUD({
             route: 'NO TEXT FOUND', routeClass: 'route-floor', source: 'OCR RESULT',
             title: 'No clear brand text read',
-            ebayPrice: '£4.00', ebaySub: 'Default', vintedPrice: '—', vintedSub: '—',
+            ebayPrice: '£4.00', ebaySub: 'Default',
             bin: 'Turn on Torch & hold closer to label'
           });
         }
@@ -1427,7 +1374,7 @@
         updateHUD({
           route: 'OCR RETRY', routeClass: 'route-rag', source: 'ERROR',
           title: 'Could not read label',
-          ebayPrice: '£0.00', ebaySub: 'Error', vintedPrice: '—', vintedSub: 'Error',
+          ebayPrice: '£0.00', ebaySub: 'Error',
           bin: 'Turn on Torch & hold closer'
         });
       } finally {
@@ -1435,20 +1382,17 @@
       }
     }
 
-    // 1-Tap eBay Sold & Vinted Price Comps
-    function openComp(site) {
+    // 1-Tap eBay Sold Listings (Respects USED/NEW toggle)
+    function openEbaySold() {
       let query = currentItem ? (currentItem.searchTerm || currentItem.title || '') : '';
       query = query.replace(/^(Brand:|Read:|Book ISBN:|DVD \/ Game|Verified:)\s*/i, '').replace(/["']/g, '').replace(/\(.*?\)/g, '').trim();
       if (!query || query.toLowerCase().includes('hold ') || query.toLowerCase().includes('loading') || query.toLowerCase().includes('fetching')) {
-        query = prompt('Search ' + site.toUpperCase() + ' for:') || '';
+        query = prompt('Search eBay UK Sold for:') || '';
       }
       if (!query.trim()) return;
       const q = encodeURIComponent(query.trim());
-      const urls = {
-        ebay: `https://www.ebay.co.uk/sch/i.html?_nkw=${q}&LH_Complete=1&LH_Sold=1`,
-        vinted: `https://www.vinted.co.uk/catalog?search_text=${q}`
-      };
-      window.open(urls[site], '_blank', 'noopener');
+      const condFilter = priceCondition === 'USED' ? '&LH_ItemCondition=3000' : '&LH_ItemCondition=1000';
+      window.open(`https://www.ebay.co.uk/sch/i.html?_nkw=${q}&LH_Complete=1&LH_Sold=1${condFilter}`, '_blank', 'noopener');
     }
 
     async function toggleTorch() {
@@ -1480,8 +1424,6 @@
 
         document.getElementById(`ebay-price-${side}`).textContent = item.ebayPrice || item.price || '£0.00';
         document.getElementById(`ebay-sub-${side}`).textContent = item.ebaySub || '';
-        document.getElementById(`vinted-price-${side}`).textContent = item.vintedPrice || '—';
-        document.getElementById(`vinted-sub-${side}`).textContent = item.vintedSub || '';
       });
       if (item.speech) speak(item.speech);
     }
@@ -1522,12 +1464,12 @@
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
         title: currentItem.title,
         route: currentItem.route,
-        ebayPrice: currentItem.ebayPrice || '£0.00',
-        vintedPrice: currentItem.vintedPrice || '—'
+        condition: priceCondition,
+        ebayPrice: currentItem.ebayPrice || '£0.00'
       });
       document.getElementById('log-count').textContent = scannedLog.length;
       document.getElementById('log-body').innerHTML = scannedLog.map(r =>
-        `<tr><td>${r.time}</td><td>${r.title}</td><td>${r.route}</td><td>${r.ebayPrice}</td><td>${r.vintedPrice}</td></tr>`
+        `<tr><td>${r.time}</td><td>${r.title}</td><td>${r.route}</td><td>${r.condition}</td><td>${r.ebayPrice}</td></tr>`
       ).join('');
       speak('Logged.');
     }
@@ -1542,7 +1484,7 @@
     }
 
     function exportCSV() {
-      const rows = [['Time', 'Item', 'Route', 'eBay UK Avg', 'Vinted UK Avg'], ...scannedLog.map(r => [r.time, `"${r.title}"`, r.route, r.ebayPrice, r.vintedPrice])];
+      const rows = [['Time', 'Item', 'Route', 'Condition', 'eBay UK Avg'], ...scannedLog.map(r => [r.time, `"${r.title}"`, r.route, r.condition, r.ebayPrice])];
       const csv = rows.map(e => e.join(',')).join('\n');
       const blob = new Blob([csv], { type: 'text/csv' });
       const a = document.createElement('a');
