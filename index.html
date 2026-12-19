@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#0f172a" />
-  <title>CharitySort AR v16 — eBay UK, Discogs GBP &amp; AbeBooks Scanner</title>
+  <title>CharitySort AR v17 — High-Res Barcode, eBay UK, Discogs GBP &amp; AbeBooks</title>
   <!-- Roboflow InferenceJS + TensorFlow.js COCO-SSD (Full MobileNetV2) + Tesseract OCR -->
   <script src="https://cdn.jsdelivr.net/npm/inferencejs@1.3.0/dist/inference.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
@@ -199,6 +199,7 @@
     .btn-snap { background: #475569; }
     .btn-ebay { background: #0369a1; }
     .btn-abe { background: #b91c1c; }
+    .btn-barcode { background: #0f766e; }
 
     /* Top Control Bar */
     #controls {
@@ -350,7 +351,8 @@
           <span id="bin-left">Hold item inside center scan zone</span>
         </div>
         <div class="hud-actions">
-          <button class="hud-btn btn-cover" onclick="scanMediaCover()">Scan Cover</button>
+          <button class="hud-btn btn-barcode" onclick="manualBarcodeScan()">Barcode</button>
+          <button class="hud-btn btn-cover" onclick="scanMediaCover()">Cover</button>
           <button class="hud-btn btn-ebay-api" onclick="visualSearchEbay('all')">Item Scan</button>
           <button class="hud-btn btn-snap" onclick="openDrawer('snap-drawer')">Snap (<span id="snap-count">0</span>)</button>
           <button class="hud-btn btn-ebay" onclick="openEbaySold()">eBay Sold</button>
@@ -388,7 +390,8 @@
           <span id="bin-right">Hold item inside center scan zone</span>
         </div>
         <div class="hud-actions">
-          <button class="hud-btn btn-cover" onclick="scanMediaCover()">Scan Cover</button>
+          <button class="hud-btn btn-barcode" onclick="manualBarcodeScan()">Barcode</button>
+          <button class="hud-btn btn-cover" onclick="scanMediaCover()">Cover</button>
           <button class="hud-btn btn-ebay-api" onclick="visualSearchEbay('all')">Item Scan</button>
           <button class="hud-btn btn-snap" onclick="openDrawer('snap-drawer')">Snap</button>
           <button class="hud-btn btn-ebay" onclick="openEbaySold()">eBay Sold</button>
@@ -1237,32 +1240,115 @@
       }, 'image/jpeg', 0.92);
     }
 
-    // 4. Hardware Barcode Scanner + eBay UK Average Lookup
+    // 4. High-Resolution Hardware Barcode Scanner (Native ROI + Modulo-10 Checksum Gate)
+    function isValidBarcodeChecksum(code) {
+      if (!/^\d+$/.test(code)) return false;
+      if (![8, 12, 13].includes(code.length)) return false;
+      const digits = code.split('').map(Number);
+      const check = digits.pop();
+      let sum = 0;
+      digits.reverse().forEach((d, idx) => {
+        sum += d * (idx % 2 === 0 ? 3 : 1);
+      });
+      return ((10 - (sum % 10)) % 10) === check;
+    }
+
+    let barcodeDetectorInstance = null;
+    let bcCanvas = null;
+    let bcCtx = null;
+
+    function getBarcodeDetector() {
+      if (!('BarcodeDetector' in window)) return null;
+      if (!barcodeDetectorInstance) {
+        barcodeDetectorInstance = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e'] });
+      }
+      if (!bcCanvas) {
+        bcCanvas = document.createElement('canvas');
+        bcCtx = bcCanvas.getContext('2d');
+      }
+      return barcodeDetectorInstance;
+    }
+
+    async function detectBarcodeFromNativeCrop() {
+      const detector = getBarcodeDetector();
+      if (!detector || video.readyState !== video.HAVE_ENOUGH_DATA) return null;
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      if (!vw || !vh) return null;
+
+      // Crop center 65% x 55% at FULL native camera resolution so thin bars stay sharp
+      const cropW = Math.round(vw * 0.65);
+      const cropH = Math.round(vh * 0.55);
+      const sx = Math.round((vw - cropW) / 2);
+      const sy = Math.round((vh - cropH) / 2);
+
+      if (bcCanvas.width !== cropW || bcCanvas.height !== cropH) {
+        bcCanvas.width = cropW;
+        bcCanvas.height = cropH;
+      }
+      bcCtx.drawImage(video, sx, sy, cropW, cropH, 0, 0, cropW, cropH);
+
+      const barcodes = await detector.detect(bcCanvas);
+      if (!barcodes || barcodes.length === 0) return null;
+      return barcodes.find(b => isValidBarcodeChecksum(b.rawValue)) || null;
+    }
+
     function startBarcodeLoop() {
       if (!('BarcodeDetector' in window)) return;
-      const detector = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'qr_code'] });
+      getBarcodeDetector();
 
       setInterval(async () => {
         if (video.readyState !== video.HAVE_ENOUGH_DATA || ocrBusy || ebayBusy) return;
         try {
-          captureCenterROI();
-          let barcodes = await detector.detect(roiCanvas);
-          if (barcodes.length === 0) barcodes = await detector.detect(video);
-          if (barcodes.length > 0) {
-            const code = barcodes[0].rawValue;
-            const key = 'CODE_' + code;
-            const now = Date.now();
-            if (key !== lastDetectionKey || now - lastDetectionTime > 5500) {
-              lastDetectionKey = key;
-              lastDetectionTime = now;
-              latestDetections = [];
-              candidateBuffer = [];
-              setReticleState('locking');
-              await handleBarcode(code);
-            }
+          const valid = await detectBarcodeFromNativeCrop();
+          if (!valid) return;
+
+          const code = valid.rawValue;
+          const key = 'CODE_' + code;
+          const now = Date.now();
+          if (key !== lastDetectionKey || now - lastDetectionTime > 5500) {
+            lastDetectionKey = key;
+            lastDetectionTime = now;
+            latestDetections = [];
+            candidateBuffer = [];
+            setReticleState('locking');
+            await handleBarcode(code);
           }
         } catch (e) {}
-      }, 250);
+      }, 200);
+    }
+
+    // 1-Tap Manual Barcode Scan button (forces immediate native-resolution read)
+    async function manualBarcodeScan() {
+      if (!('BarcodeDetector' in window)) {
+        const manual = prompt('Enter barcode / ISBN manually:');
+        if (manual && manual.trim()) {
+          await handleBarcode(manual.trim());
+        }
+        return;
+      }
+      setReticleState('locking');
+      const valid = await detectBarcodeFromNativeCrop();
+      if (valid) {
+        const code = valid.rawValue;
+        lastDetectionKey = 'CODE_' + code;
+        lastDetectionTime = Date.now();
+        latestDetections = [];
+        candidateBuffer = [];
+        await handleBarcode(code);
+      } else {
+        setReticleState('');
+        updateHUD({
+          route: 'NO BARCODE READ',
+          routeClass: 'route-floor',
+          source: 'BARCODE SCAN',
+          title: 'Hold barcode flat inside scan zone',
+          ebayPrice: '£0.00',
+          ebaySub: 'Retry',
+          bin: 'Turn on Torch & avoid glossy glare'
+        });
+        speak('No barcode found.');
+      }
     }
 
     async function lookupMediaTitleByBarcode(code) {
