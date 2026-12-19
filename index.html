@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#0f172a" />
-  <title>CharitySort AR v14 — Media Cover, Barcode &amp; eBay UK Used/New Scanner</title>
+  <title>CharitySort AR v15 — Shop Floor Price Suggestions &amp; Area Tier Scanner</title>
   <!-- Roboflow InferenceJS + TensorFlow.js COCO-SSD (Full MobileNetV2) + Tesseract OCR -->
   <script src="https://cdn.jsdelivr.net/npm/inferencejs@1.3.0/dist/inference.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
@@ -133,38 +133,43 @@
       margin-bottom: 6px;
     }
 
-    /* Single Focused eBay UK Price Card */
+    /* Side-by-Side Shop Floor Tag Suggestion & eBay UK Price Grid */
+    .price-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+      margin-bottom: 6px;
+    }
     .price-card {
       background: rgba(30, 41, 59, 0.88);
       border: 1px solid #334155;
-      border-left: 4px solid #38bdf8;
       border-radius: 10px;
-      padding: 7px 11px;
-      margin-bottom: 6px;
+      padding: 6px 9px;
       display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
+      flex-direction: column;
+      justify-content: center;
     }
-    .price-card-left { display: flex; flex-direction: column; }
+    .price-card.floor-card { border-left: 4px solid #22c55e; }
+    .price-card.ebay-card { border-left: 4px solid #38bdf8; }
     .price-card-label {
-      font-size: 10px;
+      font-size: 9.5px;
       font-weight: 800;
       letter-spacing: 0.05em;
       text-transform: uppercase;
       color: #94a3b8;
       margin-bottom: 1px;
     }
-    .price-card-sub {
-      font-size: 10.5px;
-      color: #cbd5e1;
-    }
     .price-card-val {
-      font-size: 22px;
+      font-size: 20px;
       font-weight: 800;
-      color: #4ade80;
       line-height: 1.1;
-      text-align: right;
+    }
+    .price-card.floor-card .price-card-val { color: #4ade80; }
+    .price-card.ebay-card .price-card-val { color: #38bdf8; }
+    .price-card-sub {
+      font-size: 9.5px;
+      color: #cbd5e1;
+      margin-top: 2px;
     }
 
     .badge-meta { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #cbd5e1; }
@@ -209,7 +214,7 @@
       border-radius: 20px;
       border: 1px solid #334155;
       width: 96%;
-      max-width: 820px;
+      max-width: 860px;
     }
     button {
       background: #1e293b;
@@ -223,6 +228,7 @@
     }
     button.active { background: #16a34a; border-color: #22c55e; }
     button.primary { background: #2563eb; border-color: #3b82f6; }
+    button.tier-btn { background: #312e81; border-color: #6366f1; }
 
     /* Launch Overlay */
     #start-overlay {
@@ -290,7 +296,7 @@
   <!-- Launch Overlay -->
   <div id="start-overlay">
     <h1>CharitySort AR</h1>
-    <p>Real-time donation scanner with Book/DVD/Vinyl/CD Cover Recognition, barcode lookup, eBay UK Used/New average pricing, dual AI vision, and brand OCR.</p>
+    <p>Real-time donation scanner with Area Tier Shop Floor Price Suggestions, Book/DVD/Vinyl/CD Cover Recognition, barcode lookup, eBay UK Used/New pricing, dual AI vision, and brand OCR.</p>
     <button id="start-btn" onclick="initApp()">Start Sorting Scanner</button>
     <div id="model-status">Ready to initialize rear camera, AI models &amp; eBay UK proxy...</div>
   </div>
@@ -298,6 +304,7 @@
   <!-- Top Control Bar -->
   <div id="controls">
     <button id="btn-mode" onclick="toggleVRMode()">Mode: Single</button>
+    <button id="btn-tier" class="tier-btn" onclick="cycleAreaTier()">Area: STD (35%)</button>
     <button id="btn-condition" class="active" onclick="toggleCondition()">Price: USED</button>
     <button id="btn-torch" onclick="toggleTorch()">Torch: OFF</button>
     <button onclick="scanBrandLabel()">Read Tag</button>
@@ -326,12 +333,17 @@
           <span class="badge-source" id="source-left">DUAL AI</span>
         </div>
         <div class="badge-title" id="title-left">Loading clothing &amp; household models...</div>
-        <div class="price-card">
-          <div class="price-card-left">
+        <div class="price-grid">
+          <div class="price-card floor-card">
+            <div class="price-card-label" id="floor-label-left">Shop Floor (35%)</div>
+            <div class="price-card-val" id="floor-price-left">£0.00</div>
+            <div class="price-card-sub" id="floor-sub-left">Standard area tag</div>
+          </div>
+          <div class="price-card ebay-card">
             <div class="price-card-label" id="ebay-label-left">eBay UK (Used)</div>
+            <div class="price-card-val" id="ebay-price-left">£0.00</div>
             <div class="price-card-sub" id="ebay-sub-left">Ready</div>
           </div>
-          <div class="price-card-val" id="ebay-price-left">£0.00</div>
         </div>
         <div class="badge-meta">
           <span id="bin-left">Hold item inside center scan zone</span>
@@ -358,12 +370,17 @@
           <span class="badge-source" id="source-right">DUAL AI</span>
         </div>
         <div class="badge-title" id="title-right">Loading clothing &amp; household models...</div>
-        <div class="price-card">
-          <div class="price-card-left">
+        <div class="price-grid">
+          <div class="price-card floor-card">
+            <div class="price-card-label" id="floor-label-right">Shop Floor (35%)</div>
+            <div class="price-card-val" id="floor-price-right">£0.00</div>
+            <div class="price-card-sub" id="floor-sub-right">Standard area tag</div>
+          </div>
+          <div class="price-card ebay-card">
             <div class="price-card-label" id="ebay-label-right">eBay UK (Used)</div>
+            <div class="price-card-val" id="ebay-price-right">£0.00</div>
             <div class="price-card-sub" id="ebay-sub-right">Ready</div>
           </div>
-          <div class="price-card-val" id="ebay-price-right">£0.00</div>
         </div>
         <div class="badge-meta">
           <span id="bin-right">Hold item inside center scan zone</span>
@@ -400,7 +417,7 @@
       </div>
     </div>
     <table>
-      <thead><tr><th>Time</th><th>Item</th><th>Route</th><th>Condition</th><th>eBay UK Avg</th></tr></thead>
+      <thead><tr><th>Time</th><th>Item</th><th>Route</th><th>Area</th><th>Floor Tag</th><th>eBay UK</th></tr></thead>
       <tbody id="log-body"></tbody>
     </table>
   </div>
@@ -419,6 +436,74 @@
     // 2. PRE-CONFIGURED CLOUDFLARE WORKER URL (eBay UK + Optional Discogs)
     // =========================================================================
     const EBAY_WORKER_URL = "https://ebay-visual-proxy.vimsta1.workers.dev";
+
+    // =========================================================================
+    // 3. AREA AFFLUENCE / DEMOGRAPHIC PRICING TIERS
+    // =========================================================================
+    const AREA_TIERS = [
+      { id: 'BUDGET',   shortLabel: 'BUDGET (25%)',   fullName: 'Budget / Value',       multiplier: 0.25 },
+      { id: 'STANDARD', shortLabel: 'STD (35%)',      fullName: 'Standard High St',     multiplier: 0.35 },
+      { id: 'AFFLUENT', shortLabel: 'AFFLUENT (50%)', fullName: 'Affluent / Boutique',  multiplier: 0.50 }
+    ];
+    let currentTierIndex = 1; // Default: Standard High Street (35%)
+
+    function getActiveTier() {
+      return AREA_TIERS[currentTierIndex];
+    }
+
+    // Smart Charity Shop Tag Rounding: nearest £0.50 under £10, nearest £1.00 above £10, minimum £1.00
+    function roundCharityTag(rawValue) {
+      if (!rawValue || isNaN(rawValue) || rawValue <= 0) return 0;
+      if (rawValue < 1.0) return 1.0;
+      if (rawValue < 10.0) return Math.round(rawValue * 2) / 2;
+      return Math.round(rawValue);
+    }
+
+    function calculateSuggestedFloorPrice(ebayAvg, fallbackString = '') {
+      const tier = getActiveTier();
+      if (ebayAvg && ebayAvg > 0) {
+        const tag = roundCharityTag(ebayAvg * tier.multiplier);
+        return {
+          price: `£${tag.toFixed(2)}`,
+          sub: `${tier.fullName} tag`,
+          numeric: tag
+        };
+      }
+      if (fallbackString && fallbackString.includes('£')) {
+        return {
+          price: fallbackString,
+          sub: 'Shelf matrix fallback',
+          numeric: 0
+        };
+      }
+      return { price: '—', sub: `${tier.fullName}`, numeric: 0 };
+    }
+
+    function cycleAreaTier() {
+      currentTierIndex = (currentTierIndex + 1) % AREA_TIERS.length;
+      const tier = getActiveTier();
+      document.getElementById('btn-tier').textContent = `Area: ${tier.shortLabel}`;
+      barcodeCache.clear();
+
+      // Update labels immediately and recalculate current item's floor tag live
+      ['left', 'right'].forEach(side => {
+        const lbl = document.getElementById(`floor-label-${side}`);
+        if (lbl) lbl.textContent = `Shop Floor (${Math.round(tier.multiplier * 100)}%)`;
+      });
+
+      if (currentItem) {
+        const ebayVal = currentItem.ebayAvgNumeric || 0;
+        const suggested = calculateSuggestedFloorPrice(ebayVal, currentItem.ebayPrice);
+        currentItem.floorPrice = suggested.price;
+        currentItem.floorSub = suggested.sub;
+        ['left', 'right'].forEach(side => {
+          document.getElementById(`floor-price-${side}`).textContent = suggested.price;
+          document.getElementById(`floor-sub-${side}`).textContent = suggested.sub;
+        });
+      }
+
+      speak(`${tier.fullName} pricing.`);
+    }
 
     const video = document.getElementById('camera');
     const canvasL = document.getElementById('canvas-left');
@@ -526,7 +611,6 @@
       btn.textContent = priceCondition === 'USED' ? 'Price: USED' : 'Price: NEW';
       btn.classList.toggle('active', priceCondition === 'USED');
 
-      // Clear barcode cache so re-scanning immediately pulls the new condition mode
       barcodeCache.clear();
       ['left', 'right'].forEach(side => {
         const lbl = document.getElementById(`ebay-label-${side}`);
@@ -618,6 +702,7 @@
               title: 'Verified: Barbour Jacket (Test Query)',
               searchTerm: 'Barbour Jacket',
               ebayPrice: `£${ebayStats.avg.toFixed(2)}`,
+              ebayAvgNumeric: ebayStats.avg,
               ebaySub: `${ebayStats.count} comps (£${ebayStats.min.toFixed(0)}–£${ebayStats.max.toFixed(0)})`,
               bin: `eBay UK ${priceCondition} listings live!`,
               speech: `Worker connected. eBay average ${ebayStats.avg.toFixed(0)} pounds.`
@@ -645,6 +730,8 @@
           searchTerm: clean,
           bin: found.bin,
           ebayPrice: found.price,
+          floorPrice: found.price,
+          floorSub: 'Shelf Matrix',
           ebaySub: 'Shelf Matrix'
         };
       }
@@ -655,6 +742,8 @@
         searchTerm: clean,
         bin: 'General Triage • Check Condition',
         ebayPrice: '£3.50',
+        floorPrice: '£3.50',
+        floorSub: 'Shelf Matrix',
         ebaySub: 'Shelf Matrix'
       };
     }
@@ -886,7 +975,7 @@
                 updateHUD({
                   ...mapped,
                   source: `${bestCandidate.engine} (${Math.round(bestCandidate.score * 100)}%)`,
-                  speech: `${mapped.title}. ${mapped.ebayPrice}.`
+                  speech: `${mapped.title}. ${mapped.floorPrice}.`
                 });
               }
             }
@@ -906,7 +995,6 @@
     }
 
     // 2A. Dedicated Media Cover Scanner (Books, DVDs, Vinyl Records, CDs)
-    // Uses Media-Filtered eBay UK Visual Cover Matching + Cover Title OCR Fallback + Discogs Vinyl/CD Check
     async function scanMediaCover() {
       if (ebayBusy || ocrBusy) return;
       if (!EBAY_WORKER_URL || EBAY_WORKER_URL === "YOUR_CLOUDFLARE_WORKER_URL" || EBAY_WORKER_URL.includes("<your-subdomain>")) {
@@ -978,7 +1066,7 @@
             route: 'NO COVER MATCH', routeClass: 'route-floor', source: `MEDIA COVER (${priceCondition})`,
             title: ocrTitle ? `Read: "${ocrTitle}" (No ${priceCondition.toLowerCase()} comps)` : 'Could not match cover art',
             searchTerm: ocrTitle || '',
-            ebayPrice: '£2.00', ebaySub: 'Standard media price',
+            ebayPrice: '£2.00', floorPrice: '£2.00', ebaySub: 'Standard media price',
             bin: 'Tilt case to cut glare or scan rear barcode',
             speech: 'No cover match found.'
           });
@@ -987,7 +1075,7 @@
 
         const ebayStats = calculateTrimmedAverage(items);
         const topTitle = items[0]?.title || discogsInfo?.title || ocrTitle || 'Matched Media Title';
-        const isHighValue = ebayStats.avg >= 10.0;
+        const isHighValue = ebayStats.avg >= 12.0;
 
         setWorkerBadge('online', 'EBAY UK LIVE');
         setReticleState('detected');
@@ -995,6 +1083,7 @@
 
         const discogsTag = discogsInfo ? ` • Discogs: ${discogsInfo.year || ''} ${discogsInfo.format || ''}` : '';
         const shortSpokenTitle = topTitle.split(/[-:(]/)[0].trim().split(/\s+/).slice(0, 5).join(' ');
+        const suggested = calculateSuggestedFloorPrice(ebayStats.avg, '£2.00');
 
         updateHUD({
           route: isHighValue ? 'ONLINE TRIAGE' : 'SHOP FLOOR',
@@ -1003,9 +1092,10 @@
           title: topTitle,
           searchTerm: topTitle,
           ebayPrice: ebayStats.avg > 0 ? `£${ebayStats.avg.toFixed(2)}` : '£2.00',
+          ebayAvgNumeric: ebayStats.avg,
           ebaySub: ebayStats.count > 0 ? `${ebayStats.count} comps (£${ebayStats.min.toFixed(0)}–£${ebayStats.max.toFixed(0)})` : 'Shelf estimate',
           bin: (isHighValue ? 'High-Value Media • Online Triage' : 'Standard Media / Book Rack') + discogsTag,
-          speech: `${shortSpokenTitle}. eBay ${ebayStats.avg > 0 ? ebayStats.avg.toFixed(0) + ' pounds' : 'two pounds'}.`
+          speech: `${shortSpokenTitle}. Tag ${suggested.price}.`
         });
       } catch (err) {
         setWorkerBadge('offline', 'API: OFFLINE');
@@ -1073,7 +1163,7 @@
           updateHUD({
             route: 'NO VISUAL MATCH', routeClass: 'route-floor', source: `EBAY UK (${priceCondition})`,
             title: `No exact ${priceCondition.toLowerCase()} photo match found`,
-            ebayPrice: '£3.50', ebaySub: 'Shelf fallback',
+            ebayPrice: '£3.50', floorPrice: '£3.50', ebaySub: 'Shelf fallback',
             bin: 'Try Read Tag OCR or flip Price: USED/NEW',
             speech: 'No visual match found.'
           });
@@ -1082,7 +1172,8 @@
 
         const ebayStats = calculateTrimmedAverage(items);
         const topTitle = items[0]?.title || 'Matched Item';
-        const isHighValue = ebayStats.avg >= 12.0;
+        const isHighValue = ebayStats.avg >= 15.0;
+        const suggested = calculateSuggestedFloorPrice(ebayStats.avg);
 
         setWorkerBadge('online', 'EBAY UK LIVE');
         setReticleState('detected');
@@ -1095,9 +1186,10 @@
           title: topTitle,
           searchTerm: topTitle,
           ebayPrice: `£${ebayStats.avg.toFixed(2)}`,
+          ebayAvgNumeric: ebayStats.avg,
           ebaySub: `${ebayStats.count} comps (£${ebayStats.min.toFixed(0)}–£${ebayStats.max.toFixed(0)})`,
           bin: isHighValue ? 'High-Value Triage Cage' : 'Standard Shop Floor',
-          speech: `Matched ${topTitle.split(' ').slice(0, 4).join(' ')}. eBay ${ebayStats.avg.toFixed(0)} pounds.`
+          speech: `Matched ${topTitle.split(' ').slice(0, 4).join(' ')}. Tag ${suggested.price}.`
         });
       } catch (err) {
         setWorkerBadge('offline', 'API: OFFLINE');
@@ -1276,7 +1368,7 @@
         ebayPrice = '£2.00';
       }
 
-      if (ebayAvg >= 10.0) {
+      if (ebayAvg >= 12.0) {
         route = 'ONLINE TRIAGE';
         routeClass = 'route-online';
         bin = 'High-Value Media • Route to Online Triage';
@@ -1288,6 +1380,7 @@
       }
 
       const shortSpokenTitle = resolvedTitle.split(/[-:(]/)[0].trim().split(/\s+/).slice(0, 5).join(' ');
+      const suggested = calculateSuggestedFloorPrice(ebayAvg, ebayPrice);
       const hudPayload = {
         route,
         routeClass,
@@ -1295,9 +1388,10 @@
         title: resolvedTitle,
         searchTerm: resolvedTitle,
         ebayPrice,
+        ebayAvgNumeric: ebayAvg,
         ebaySub,
         bin,
-        speech: `${shortSpokenTitle}. eBay ${ebayPrice}.`
+        speech: `${shortSpokenTitle}. Tag ${suggested.price}.`
       };
 
       barcodeCache.set(code, hudPayload);
@@ -1350,6 +1444,7 @@
 
           const marketStats = await lookupEbayByQuery(queryTerm);
           const ebayAvg = marketStats?.ebay?.avg || 0;
+          const suggested = calculateSuggestedFloorPrice(ebayAvg, matchedBrand ? matchedBrand.price : '£4.00');
 
           updateHUD({
             route: (ebayAvg >= 15 || matchedBrand?.route === 'ONLINE / EBAY TRIAGE') ? 'ONLINE TRIAGE' : (matchedBrand ? matchedBrand.route : 'SHOP FLOOR'),
@@ -1358,15 +1453,16 @@
             title: `Brand: ${queryTerm}`,
             searchTerm: queryTerm,
             ebayPrice: ebayAvg > 0 ? `£${ebayAvg.toFixed(2)}` : (matchedBrand ? matchedBrand.price : '£4.00'),
+            ebayAvgNumeric: ebayAvg,
             ebaySub: ebayAvg > 0 ? `${marketStats.ebay.count} comps` : 'Matrix estimate',
             bin: matchedBrand ? matchedBrand.bin : 'Check condition & tag color',
-            speech: `${queryTerm}. ${ebayAvg > 0 ? 'eBay ' + ebayAvg.toFixed(0) + ' pounds.' : ''}`
+            speech: `${queryTerm}. Tag ${suggested.price}.`
           });
         } else {
           updateHUD({
             route: 'NO TEXT FOUND', routeClass: 'route-floor', source: 'OCR RESULT',
             title: 'No clear brand text read',
-            ebayPrice: '£4.00', ebaySub: 'Default',
+            ebayPrice: '£4.00', floorPrice: '£4.00', ebaySub: 'Default',
             bin: 'Turn on Torch & hold closer to label'
           });
         }
@@ -1413,7 +1509,13 @@
     }
 
     function updateHUD(item) {
-      currentItem = item;
+      const tier = getActiveTier();
+      const suggested = (item.ebayAvgNumeric && item.ebayAvgNumeric > 0)
+        ? calculateSuggestedFloorPrice(item.ebayAvgNumeric, item.ebayPrice)
+        : { price: item.floorPrice || item.ebayPrice || '£0.00', sub: item.floorSub || `${tier.fullName}` };
+
+      currentItem = { ...item, floorPrice: suggested.price, floorSub: suggested.sub };
+
       ['left', 'right'].forEach(side => {
         const routeEl = document.getElementById(`route-${side}`);
         routeEl.textContent = item.route;
@@ -1421,6 +1523,10 @@
         document.getElementById(`source-${side}`).textContent = item.source || 'SCANNER';
         document.getElementById(`title-${side}`).textContent = item.title;
         document.getElementById(`bin-${side}`).textContent = item.bin;
+
+        document.getElementById(`floor-label-${side}`).textContent = `Shop Floor (${Math.round(tier.multiplier * 100)}%)`;
+        document.getElementById(`floor-price-${side}`).textContent = suggested.price;
+        document.getElementById(`floor-sub-${side}`).textContent = suggested.sub;
 
         document.getElementById(`ebay-price-${side}`).textContent = item.ebayPrice || item.price || '£0.00';
         document.getElementById(`ebay-sub-${side}`).textContent = item.ebaySub || '';
@@ -1460,16 +1566,18 @@
 
     function logCurrentItem() {
       if (!currentItem) return;
+      const tier = getActiveTier();
       scannedLog.unshift({
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
         title: currentItem.title,
         route: currentItem.route,
-        condition: priceCondition,
+        area: tier.id,
+        floorPrice: currentItem.floorPrice || '£0.00',
         ebayPrice: currentItem.ebayPrice || '£0.00'
       });
       document.getElementById('log-count').textContent = scannedLog.length;
       document.getElementById('log-body').innerHTML = scannedLog.map(r =>
-        `<tr><td>${r.time}</td><td>${r.title}</td><td>${r.route}</td><td>${r.condition}</td><td>${r.ebayPrice}</td></tr>`
+        `<tr><td>${r.time}</td><td>${r.title}</td><td>${r.route}</td><td>${r.area}</td><td>${r.floorPrice}</td><td>${r.ebayPrice}</td></tr>`
       ).join('');
       speak('Logged.');
     }
@@ -1484,7 +1592,7 @@
     }
 
     function exportCSV() {
-      const rows = [['Time', 'Item', 'Route', 'Condition', 'eBay UK Avg'], ...scannedLog.map(r => [r.time, `"${r.title}"`, r.route, r.condition, r.ebayPrice])];
+      const rows = [['Time', 'Item', 'Route', 'Area Tier', 'Suggested Floor Tag', 'eBay UK Avg'], ...scannedLog.map(r => [r.time, `"${r.title}"`, r.route, r.area, r.floorPrice, r.ebayPrice])];
       const csv = rows.map(e => e.join(',')).join('\n');
       const blob = new Blob([csv], { type: 'text/csv' });
       const a = document.createElement('a');
