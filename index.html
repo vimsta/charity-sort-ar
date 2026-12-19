@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#0f172a" />
-  <title>CharitySort AR v17 — High-Res Barcode, eBay UK, Discogs GBP &amp; AbeBooks</title>
+  <title>CharitySort AR v18 — Compact 2-Line Controls &amp; Clean HUD</title>
   <!-- Roboflow InferenceJS + TensorFlow.js COCO-SSD (Full MobileNetV2) + Tesseract OCR -->
   <script src="https://cdn.jsdelivr.net/npm/inferencejs@1.3.0/dist/inference.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
@@ -196,37 +196,38 @@
     }
     .btn-cover { background: #7c3aed; }
     .btn-ebay-api { background: #2563eb; }
-    .btn-snap { background: #475569; }
     .btn-ebay { background: #0369a1; }
     .btn-abe { background: #b91c1c; }
     .btn-barcode { background: #0f766e; }
 
-    /* Top Control Bar */
+    /* Top Control Bar (2-line compact grid) */
     #controls {
       position: fixed;
-      top: 10px; left: 50%;
+      top: 8px; left: 50%;
       transform: translateX(-50%);
       z-index: 50;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 5px;
-      justify-content: center;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 4px;
       background: rgba(15, 23, 42, 0.9);
-      padding: 7px 10px;
-      border-radius: 20px;
+      padding: 5px 6px;
+      border-radius: 14px;
       border: 1px solid #334155;
       width: 96%;
-      max-width: 860px;
+      max-width: 560px;
     }
     button {
       background: #1e293b;
       color: #f8fafc;
       border: 1px solid #475569;
-      border-radius: 12px;
-      padding: 6px 9px;
-      font-size: 11px;
+      border-radius: 10px;
+      padding: 5px 4px;
+      font-size: 10.5px;
       font-weight: 600;
       cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     button.active { background: #16a34a; border-color: #22c55e; }
     button.primary { background: #2563eb; border-color: #3b82f6; }
@@ -272,23 +273,6 @@
       overflow-y: auto;
     }
     .drawer h2 { font-size: 16px; color: #a855f7; margin-bottom: 6px; }
-    .snap-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-      gap: 8px;
-      margin: 10px 0;
-    }
-    .snap-btn {
-      background: #1e293b;
-      border: 1px solid #6366f1;
-      border-radius: 10px;
-      padding: 10px 6px;
-      text-align: center;
-      font-size: 12px;
-      font-weight: 700;
-      color: #f8fafc;
-    }
-    .snap-btn:active { background: #7c3aed; }
     table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 10px; }
     th, td { text-align: left; padding: 8px; border-bottom: 1px solid #1e293b; }
   </style>
@@ -303,7 +287,7 @@
     <div id="model-status">Ready to initialize rear camera, AI models &amp; eBay UK proxy...</div>
   </div>
 
-  <!-- Top Control Bar -->
+  <!-- Top Control Bar (2 lines, 4 buttons each) -->
   <div id="controls">
     <button id="btn-mode" onclick="toggleVRMode()">Mode: Single</button>
     <button id="btn-tier" class="tier-btn" onclick="cycleAreaTier()">Area: STD (35%)</button>
@@ -312,7 +296,6 @@
     <button onclick="scanBrandLabel()">Read Tag</button>
     <button id="btn-ai" class="active" onclick="toggleAI()">Model: ON</button>
     <button id="btn-audio" class="active" onclick="toggleAudio()">Voice: ON</button>
-    <button onclick="logCurrentItem()">+ Log (<span id="log-count">0</span>)</button>
     <button onclick="openDrawer('log-drawer')">Log / CSV</button>
   </div>
 
@@ -354,7 +337,6 @@
           <button class="hud-btn btn-barcode" onclick="manualBarcodeScan()">Barcode</button>
           <button class="hud-btn btn-cover" onclick="scanMediaCover()">Cover</button>
           <button class="hud-btn btn-ebay-api" onclick="visualSearchEbay('all')">Item Scan</button>
-          <button class="hud-btn btn-snap" onclick="openDrawer('snap-drawer')">Snap (<span id="snap-count">0</span>)</button>
           <button class="hud-btn btn-ebay" onclick="openEbaySold()">eBay Sold</button>
           <button class="hud-btn btn-abe" onclick="openAbeBooks()">AbeBooks</button>
         </div>
@@ -393,24 +375,11 @@
           <button class="hud-btn btn-barcode" onclick="manualBarcodeScan()">Barcode</button>
           <button class="hud-btn btn-cover" onclick="scanMediaCover()">Cover</button>
           <button class="hud-btn btn-ebay-api" onclick="visualSearchEbay('all')">Item Scan</button>
-          <button class="hud-btn btn-snap" onclick="openDrawer('snap-drawer')">Snap</button>
           <button class="hud-btn btn-ebay" onclick="openEbaySold()">eBay Sold</button>
           <button class="hud-btn btn-abe" onclick="openAbeBooks()">AbeBooks</button>
         </div>
       </div>
     </div>
-  </div>
-
-  <!-- Dataset Photo Capture Drawer -->
-  <div class="drawer" id="snap-drawer">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-      <h2>Snap &amp; Label Training Photo</h2>
-      <button onclick="closeDrawers()">Close</button>
-    </div>
-    <p style="font-size:12px; color:#cbd5e1; margin-bottom:10px;">
-      Hold an item inside the blue scan box and tap its true category below to save a labeled <b>416×416 JPEG</b> for custom model training.
-    </p>
-    <div class="snap-grid" id="snap-grid"></div>
   </div>
 
   <!-- Session Triage Log Drawer -->
@@ -457,7 +426,6 @@
       return AREA_TIERS[currentTierIndex];
     }
 
-    // Smart Charity Shop Tag Rounding: nearest £0.50 under £10, nearest £1.00 above £10, minimum £1.00
     function roundCharityTag(rawValue) {
       if (!rawValue || isNaN(rawValue) || rawValue <= 0) return 0;
       if (rawValue < 1.0) return 1.0;
@@ -525,9 +493,8 @@
     let isVRMode = false;
     let ocrBusy = false;
     let ebayBusy = false;
-    let priceCondition = 'USED'; // 'USED' (secondhand default) or 'NEW' (RRP)
+    let priceCondition = 'USED';
 
-    // Dual Vision Engine State
     let inferEngine = null;
     let rfWorkerId = null;
     let rfErrorMsg = '';
@@ -540,12 +507,9 @@
     let lastDetectionTime = 0;
     let currentItem = null;
     let scannedLog = [];
-    let capturedPhotosCount = 0;
 
-    // Cache barcode lookups so scanning the same item twice is instant
     const barcodeCache = new Map();
 
-    // Expanded Charity Pricing & Routing Matrix
     const CHARITY_CLASS_RULES = [
       { match: ['coat', 'jacket', 'outerwear', 'blazer', 'parka', 'trench'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Outerwear Rail • Blue Tag', price: '£8.50' },
       { match: ['sweater', 'jumper', 'hoodie', 'cardigan', 'knitwear', 'sweatshirt'], route: 'SHOP FLOOR', routeClass: 'route-floor', bin: 'Knitwear Rail • Green Tag', price: '£4.50' },
@@ -575,13 +539,6 @@
     const IGNORED_COCO_CLASSES = new Set([
       'person', 'dining table', 'wall', 'floor', 'sink', 'toilet', 'toothbrush', 'hot dog', 'banana'
     ]);
-
-    const DATASET_LABELS = [
-      'coat_jacket', 'jumper_hoodie', 'shirt_top', 'dress_skirt',
-      'jeans_trousers', 'shoes_boots', 'handbag_bag', 'hardback_book',
-      'paperback_book', 'ceramic_mug', 'vase_ornament', 'board_game',
-      'vinyl_cd', 'soft_toy', 'small_electrical', 'rag_worn'
-    ];
 
     const BRAND_RULES = [
       { keyword: 'BARBOUR', tier: 'Premium', route: 'ONLINE / EBAY TRIAGE', routeClass: 'route-online', bin: 'Online Triage Cage', price: '£40.00+' },
@@ -624,7 +581,6 @@
       speak(priceCondition === 'USED' ? 'Used prices.' : 'New prices.');
     }
 
-    // Helper: Calculate Trimmed Average Price from eBay Listings
     function calculateTrimmedAverage(items) {
       const prices = (items || [])
         .map(i => {
@@ -650,7 +606,6 @@
       };
     }
 
-    // Live Self-Test: Verifies Cloudflare Worker connects & checks eBay UK
     async function verifyEbayWorker(manualTap = false) {
       if (!EBAY_WORKER_URL || EBAY_WORKER_URL === "YOUR_CLOUDFLARE_WORKER_URL" || EBAY_WORKER_URL.includes("<your-subdomain>")) {
         setWorkerBadge('offline', 'API: NO URL');
@@ -754,7 +709,6 @@
     }
 
     async function initApp() {
-      renderSnapGrid();
       const statusEl = document.getElementById('model-status');
       try {
         statusEl.textContent = 'Starting rear camera & continuous autofocus...';
@@ -828,7 +782,6 @@
       requestAnimationFrame(renderLoop);
     }
 
-    // 1. Initialize Both Vision Engines
     async function startDualVisionEngines() {
       updateHUD({
         route: 'LOADING AI', routeClass: 'route-ready', source: 'DUAL AI',
@@ -876,7 +829,7 @@
           route: 'SCANNING', routeClass: 'route-floor', source: activeSources.join(' • '),
           title: 'Hold barcode, cover, or item in scan zone',
           ebayPrice: '£0.00', ebaySub: 'Ready',
-          bin: rfWorkerId === null ? `Clothing note: ${rfErrorMsg} (Use Scan Cover / Item Scan)` : 'Barcode, Cover Match & eBay UK Ready'
+          bin: rfWorkerId === null ? `Clothing note: ${rfErrorMsg} (Use Cover / Item Scan)` : 'Barcode, Cover Match & eBay UK Ready'
         });
         speak('Scanner ready.');
         startDualVisionLoop();
@@ -999,7 +952,6 @@
       }, 280);
     }
 
-    // 2A. Dedicated Media Cover Scanner (Books, DVDs, Vinyl Records, CDs + Discogs GBP Stats)
     async function scanMediaCover() {
       if (ebayBusy || ocrBusy) return;
       if (!EBAY_WORKER_URL || EBAY_WORKER_URL === "YOUR_CLOUDFLARE_WORKER_URL" || EBAY_WORKER_URL.includes("<your-subdomain>")) {
@@ -1123,7 +1075,6 @@
       }
     }
 
-    // 2B. General Visual Search -> eBay UK Only (Used or New/RRP)
     async function visualSearchEbay(mode = 'all') {
       if (ebayBusy) return;
       if (!EBAY_WORKER_URL || EBAY_WORKER_URL === "YOUR_CLOUDFLARE_WORKER_URL" || EBAY_WORKER_URL.includes("<your-subdomain>")) {
@@ -1217,30 +1168,7 @@
       }
     }
 
-    // 3. Capture Labeled 416x416 Training Images
-    function renderSnapGrid() {
-      document.getElementById('snap-grid').innerHTML = DATASET_LABELS.map(lbl => `
-        <button class="snap-btn" onclick="captureLabeledSample('${lbl}')">${lbl.replace('_', ' ').toUpperCase()}</button>
-      `).join('');
-    }
-
-    function captureLabeledSample(label) {
-      if (video.readyState !== video.HAVE_ENOUGH_DATA) return;
-      captureCenterROI();
-      roiCanvas.toBlob(blob => {
-        if (!blob) return;
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = `${label}_${Date.now()}.jpg`;
-        a.click();
-        capturedPhotosCount++;
-        document.getElementById('snap-count').textContent = capturedPhotosCount;
-        setReticleState('detected');
-        speak(`Saved ${label.replace('_', ' ')} sample.`);
-      }, 'image/jpeg', 0.92);
-    }
-
-    // 4. High-Resolution Hardware Barcode Scanner (Native ROI + Modulo-10 Checksum Gate)
+    // High-Resolution Hardware Barcode Scanner (Native ROI + Modulo-10 Checksum Gate)
     function isValidBarcodeChecksum(code) {
       if (!/^\d+$/.test(code)) return false;
       if (![8, 12, 13].includes(code.length)) return false;
@@ -1276,7 +1204,6 @@
       const vh = video.videoHeight;
       if (!vw || !vh) return null;
 
-      // Crop center 65% x 55% at FULL native camera resolution so thin bars stay sharp
       const cropW = Math.round(vw * 0.65);
       const cropH = Math.round(vh * 0.55);
       const sx = Math.round((vw - cropW) / 2);
@@ -1318,7 +1245,6 @@
       }, 200);
     }
 
-    // 1-Tap Manual Barcode Scan button (forces immediate native-resolution read)
     async function manualBarcodeScan() {
       if (!('BarcodeDetector' in window)) {
         const manual = prompt('Enter barcode / ISBN manually:');
@@ -1494,7 +1420,6 @@
       updateHUD(hudPayload);
     }
 
-    // 5. Brand Tag OCR -> Queries Live eBay UK Used/New Averages
     async function scanBrandLabel() {
       if (ocrBusy || typeof Tesseract === 'undefined') return;
       ocrBusy = true;
@@ -1573,7 +1498,6 @@
       }
     }
 
-    // 1-Tap eBay Sold Listings (Respects USED/NEW toggle)
     function openEbaySold() {
       let query = currentItem ? (currentItem.searchTerm || currentItem.title || '') : '';
       query = query.replace(/^(Brand:|Read:|Book ISBN:|DVD \/ Game|Verified:)\s*/i, '').replace(/["']/g, '').replace(/\(.*?\)/g, '').trim();
@@ -1586,7 +1510,6 @@
       window.open(`https://www.ebay.co.uk/sch/i.html?_nkw=${q}&LH_Complete=1&LH_Sold=1${condFilter}`, '_blank', 'noopener');
     }
 
-    // 1-Tap AbeBooks UK Search (Auto-detects ISBN vs Title)
     function openAbeBooks() {
       let query = currentItem ? (currentItem.searchTerm || currentItem.title || '') : '';
       query = query.replace(/^(Brand:|Read:|Book ISBN:|DVD \/ Game|Verified:)\s*/i, '').replace(/["']/g, '').replace(/\(.*?\)/g, '').trim();
@@ -1671,24 +1594,6 @@
       const btn = document.getElementById('btn-audio');
       btn.textContent = audioEnabled ? 'Voice: ON' : 'Voice: OFF';
       btn.classList.toggle('active', audioEnabled);
-    }
-
-    function logCurrentItem() {
-      if (!currentItem) return;
-      const tier = getActiveTier();
-      scannedLog.unshift({
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-        title: currentItem.title,
-        route: currentItem.route,
-        area: tier.id,
-        floorPrice: currentItem.floorPrice || '£0.00',
-        ebayPrice: currentItem.ebayPrice || '£0.00'
-      });
-      document.getElementById('log-count').textContent = scannedLog.length;
-      document.getElementById('log-body').innerHTML = scannedLog.map(r =>
-        `<tr><td>${r.time}</td><td>${r.title}</td><td>${r.route}</td><td>${r.area}</td><td>${r.floorPrice}</td><td>${r.ebayPrice}</td></tr>`
-      ).join('');
-      speak('Logged.');
     }
 
     function openDrawer(id) {
