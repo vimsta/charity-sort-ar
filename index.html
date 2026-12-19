@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#0f172a" />
-  <title>CharitySort AR v15 — Shop Floor Price Suggestions &amp; Area Tier Scanner</title>
+  <title>CharitySort AR v16 — eBay UK, Discogs GBP &amp; AbeBooks Scanner</title>
   <!-- Roboflow InferenceJS + TensorFlow.js COCO-SSD (Full MobileNetV2) + Tesseract OCR -->
   <script src="https://cdn.jsdelivr.net/npm/inferencejs@1.3.0/dist/inference.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
@@ -71,7 +71,7 @@
       left: 50%;
       transform: translateX(-50%);
       width: 94%;
-      max-width: 430px;
+      max-width: 440px;
       background: rgba(15, 23, 42, 0.95);
       border-left: 6px solid #8b5cf6;
       border-radius: 14px;
@@ -187,7 +187,7 @@
       border: none;
       border-radius: 8px;
       padding: 8px 4px;
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 700;
       color: #fff;
       cursor: pointer;
@@ -198,6 +198,7 @@
     .btn-ebay-api { background: #2563eb; }
     .btn-snap { background: #475569; }
     .btn-ebay { background: #0369a1; }
+    .btn-abe { background: #b91c1c; }
 
     /* Top Control Bar */
     #controls {
@@ -296,7 +297,7 @@
   <!-- Launch Overlay -->
   <div id="start-overlay">
     <h1>CharitySort AR</h1>
-    <p>Real-time donation scanner with Area Tier Shop Floor Price Suggestions, Book/DVD/Vinyl/CD Cover Recognition, barcode lookup, eBay UK Used/New pricing, dual AI vision, and brand OCR.</p>
+    <p>Real-time donation scanner with Area Tier Shop Floor Price Suggestions, Book/DVD/Vinyl/CD Cover Recognition, Discogs GBP floor prices, AbeBooks lookup, barcode lookup, eBay UK Used/New pricing, dual AI vision, and brand OCR.</p>
     <button id="start-btn" onclick="initApp()">Start Sorting Scanner</button>
     <div id="model-status">Ready to initialize rear camera, AI models &amp; eBay UK proxy...</div>
   </div>
@@ -353,6 +354,7 @@
           <button class="hud-btn btn-ebay-api" onclick="visualSearchEbay('all')">Item Scan</button>
           <button class="hud-btn btn-snap" onclick="openDrawer('snap-drawer')">Snap (<span id="snap-count">0</span>)</button>
           <button class="hud-btn btn-ebay" onclick="openEbaySold()">eBay Sold</button>
+          <button class="hud-btn btn-abe" onclick="openAbeBooks()">AbeBooks</button>
         </div>
       </div>
     </div>
@@ -390,6 +392,7 @@
           <button class="hud-btn btn-ebay-api" onclick="visualSearchEbay('all')">Item Scan</button>
           <button class="hud-btn btn-snap" onclick="openDrawer('snap-drawer')">Snap</button>
           <button class="hud-btn btn-ebay" onclick="openEbaySold()">eBay Sold</button>
+          <button class="hud-btn btn-abe" onclick="openAbeBooks()">AbeBooks</button>
         </div>
       </div>
     </div>
@@ -433,7 +436,7 @@
     };
 
     // =========================================================================
-    // 2. PRE-CONFIGURED CLOUDFLARE WORKER URL (eBay UK + Optional Discogs)
+    // 2. PRE-CONFIGURED CLOUDFLARE WORKER URL (eBay UK + Discogs GBP Stats)
     // =========================================================================
     const EBAY_WORKER_URL = "https://ebay-visual-proxy.vimsta1.workers.dev";
 
@@ -485,7 +488,6 @@
       document.getElementById('btn-tier').textContent = `Area: ${tier.shortLabel}`;
       barcodeCache.clear();
 
-      // Update labels immediately and recalculate current item's floor tag live
       ['left', 'right'].forEach(side => {
         const lbl = document.getElementById(`floor-label-${side}`);
         if (lbl) lbl.textContent = `Shop Floor (${Math.round(tier.multiplier * 100)}%)`;
@@ -994,7 +996,7 @@
       }, 280);
     }
 
-    // 2A. Dedicated Media Cover Scanner (Books, DVDs, Vinyl Records, CDs)
+    // 2A. Dedicated Media Cover Scanner (Books, DVDs, Vinyl Records, CDs + Discogs GBP Stats)
     async function scanMediaCover() {
       if (ebayBusy || ocrBusy) return;
       if (!EBAY_WORKER_URL || EBAY_WORKER_URL === "YOUR_CLOUDFLARE_WORKER_URL" || EBAY_WORKER_URL.includes("<your-subdomain>")) {
@@ -1009,7 +1011,7 @@
       setWorkerBadge('checking', 'COVER SCAN...');
       updateHUD({
         route: 'SCANNING COVER', routeClass: 'route-ready', source: 'BOOK / DVD / VINYL / CD',
-        title: 'Matching cover artwork & reading title...',
+        title: 'Matching cover artwork & checking Discogs...',
         ebayPrice: '...', ebaySub: `Visual + OCR (${priceCondition})`,
         bin: 'Tilt glossy DVD/CD cases slightly to avoid glare'
       });
@@ -1075,13 +1077,20 @@
 
         const ebayStats = calculateTrimmedAverage(items);
         const topTitle = items[0]?.title || discogsInfo?.title || ocrTitle || 'Matched Media Title';
-        const isHighValue = ebayStats.avg >= 12.0;
+        const isHighValue = ebayStats.avg >= 12.0 || (discogsInfo?.lowestPrice != null && discogsInfo.lowestPrice >= 12.0);
 
         setWorkerBadge('online', 'EBAY UK LIVE');
         setReticleState('detected');
         lastDetectionTime = Date.now();
 
-        const discogsTag = discogsInfo ? ` • Discogs: ${discogsInfo.year || ''} ${discogsInfo.format || ''}` : '';
+        const discogsPrice = discogsInfo?.lowestPrice != null
+          ? `£${discogsInfo.lowestPrice.toFixed(2)} (${discogsInfo.numForSale} for sale)`
+          : 'No active listings';
+        const discogsMeta = [discogsInfo?.year, discogsInfo?.format].filter(Boolean).join(' ');
+        const discogsTag = discogsInfo
+          ? ` • Discogs: ${discogsPrice}${discogsMeta ? ` [${discogsMeta}]` : ''}`
+          : '';
+
         const shortSpokenTitle = topTitle.split(/[-:(]/)[0].trim().split(/\s+/).slice(0, 5).join(' ');
         const suggested = calculateSuggestedFloorPrice(ebayStats.avg, '£2.00');
 
@@ -1386,7 +1395,7 @@
         routeClass,
         source: ebayAvg > 0 ? `EBAY UK AVG (${priceCondition})` : (meta ? meta.source : 'BARCODE SCAN'),
         title: resolvedTitle,
-        searchTerm: resolvedTitle,
+        searchTerm: isBook ? code : resolvedTitle,
         ebayPrice,
         ebayAvgNumeric: ebayAvg,
         ebaySub,
@@ -1489,6 +1498,20 @@
       const q = encodeURIComponent(query.trim());
       const condFilter = priceCondition === 'USED' ? '&LH_ItemCondition=3000' : '&LH_ItemCondition=1000';
       window.open(`https://www.ebay.co.uk/sch/i.html?_nkw=${q}&LH_Complete=1&LH_Sold=1${condFilter}`, '_blank', 'noopener');
+    }
+
+    // 1-Tap AbeBooks UK Search (Auto-detects ISBN vs Title)
+    function openAbeBooks() {
+      let query = currentItem ? (currentItem.searchTerm || currentItem.title || '') : '';
+      query = query.replace(/^(Brand:|Read:|Book ISBN:|DVD \/ Game|Verified:)\s*/i, '').replace(/["']/g, '').replace(/\(.*?\)/g, '').trim();
+      if (!query || query.toLowerCase().includes('hold ') || query.toLowerCase().includes('loading') || query.toLowerCase().includes('fetching')) {
+        query = prompt('Search AbeBooks UK for (ISBN or Title):') || '';
+      }
+      if (!query.trim()) return;
+      const raw = query.trim();
+      const isIsbn = /^(97[89]\d{10}|\d{9}[\dX])$/i.test(raw.replace(/[-\s]/g, ''));
+      const param = isIsbn ? `isbn=${encodeURIComponent(raw.replace(/[-\s]/g, ''))}` : `kn=${encodeURIComponent(raw)}`;
+      window.open(`https://www.abebooks.co.uk/servlet/SearchResults?${param}&ds=20&sts=t`, '_blank', 'noopener');
     }
 
     async function toggleTorch() {
